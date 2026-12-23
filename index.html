@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>BallBlazer</title>
+    <link rel="icon" href="./ballblazer-logo.svg" type="image/svg+xml" />
+    <link rel="preload" href="./assets/led_counter-7-Zli3CVkO.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-BEAVepkL.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DdKX3cMs.css">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view"></canvas>
+      <canvas id="hud"></canvas>
+      <div id="menu" class="panel">
+        <div class="brand">
+          <div class="eyebrow">Interstellar Grid Sport</div>
+          <h1 class="logo">
+            <img src="./ballblazer-logo.svg" alt="ballblazer" />
+          </h1>
+          <p class="tag" id="cup-title">Andromeda Galaxy Cup Final</p>
+        </div>
+        <div class="card">
+          <label>Callsign <input id="name" maxlength="16" value="Blazer" /></label>
+          <label>Game time
+            <select id="minutes">
+              <option>1</option>
+              <option>2</option>
+              <option selected>3</option>
+              <option>4</option>
+              <option>5</option>
+              <option>6</option>
+              <option>7</option>
+              <option>8</option>
+              <option>9</option>
+            </select>
+            minutes
+          </label>
+          <label>Droid level
+            <select id="droid">
+              <option>1</option>
+              <option>2</option>
+              <option>3</option>
+              <option>4</option>
+              <option selected>5</option>
+              <option>6</option>
+              <option>7</option>
+              <option>8</option>
+              <option>9</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button id="btn-droid">Play vs Droid</button>
+            <button id="btn-local">Local 2 Player</button>
+            <button id="btn-demo">Watch Droids</button>
+            <button id="btn-quick">Quick Match</button>
+            <button id="btn-create">Create Room</button>
+            <div class="join-row">
+              <input id="room" maxlength="4" placeholder="CODE" />
+              <button id="btn-join">Join Room</button>
+            </div>
+          </div>
+          <p id="status" class="status"></p>
+          <p class="help">
+            Purple: WASD + Space &nbsp;·&nbsp; Orange: Arrows + Enter<br />
+            Online and vs Droid use WASD or a gamepad. Fire shoots or steals the Plasmorb.
+          </p>
+        </div>
+      </div>
+      <div id="lobby" class="panel hidden">
+        <div class="card">
+          <div class="eyebrow">Ethercast Lobby</div>
+          <h2 id="lobby-title">Room</h2>
+          <p id="lobby-players"></p>
+          <button id="btn-start" class="hidden">Start Match</button>
+          <button id="btn-lobby-leave">Leave</button>
+        </div>
+      </div>
+      <div id="result" class="panel hidden">
+        <div class="card">
+          <div class="eyebrow">Final Score</div>
+          <h2 id="result-title">Match Over</h2>
+          <p id="result-score"></p>
+          <button id="btn-again">Play Again</button>
+          <button id="btn-menu">Main Menu</button>
+        </div>
+      </div>
+      <div id="touch" class="hidden">
+        <div id="stick" class="stick"><div id="knob" class="knob"></div></div>
+        <button id="fire-btn">FIRE</button>
+      </div>
+    </div>
+  </body>
+</html>
