@@ -1,0 +1,374 @@
+import "./style.css";
+import { droidInput, resetDroids } from "../shared/ai";
+import { TICK_DT } from "../shared/constants";
+import { buzzStrength, createMatch, stepMatch } from "../shared/simulation";
+import type { GameState, MatchConfig, PlayerId } from "../shared/types";
+import { EMPTY_INPUT } from "../shared/types";
+import { GameAudio } from "./audio";
+import { randomGalaxyCupFinal } from "./galaxies";
+import { Hud } from "./hud";
+import { bindInput, readLocalInput } from "./input";
+import { NetClient } from "./net";
+import { GridRenderer } from "./renderer";
+
+type Mode = "menu" | "local" | "online";
+
+const view = document.getElementById("view") as HTMLCanvasElement;
+const hudCanvas = document.getElementById("hud") as HTMLCanvasElement;
+const menu = document.getElementById("menu")!;
+const lobby = document.getElementById("lobby")!;
+const result = document.getElementById("result")!;
+const statusEl = document.getElementById("status")!;
+const touch = document.getElementById("touch")!;
+
+const renderer = new GridRenderer(view);
+const hud = new Hud(hudCanvas);
+const audio = new GameAudio();
+const net = new NetClient();
+
+let mode: Mode = "menu";
+let state: GameState | null = null;
+let config: MatchConfig | null = null;
+let localPlayer: PlayerId = 0;
+let split = true;
+let online = false;
+let host = false;
+let seq = 0;
+let last = performance.now();
+let acc = 0;
+let resultTimer = 0;
+const RESULT_WAIT_MS = 10_000;
+let attract: GameState | null = createMatch({
+  minutes: 3,
+  controllers: ["droid", "droid"],
+  droidLevels: [6, 6],
+});
+
+bindInput();
+showMenu();
+window.addEventListener(
+  "pointerdown",
+  () => {
+    void unlockAudio();
+  },
+  { once: true },
+);
+requestAnimationFrame(loop);
+
+function loop(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  acc += dt;
+
+  if (mode === "menu" && attract) {
+    while (acc >= TICK_DT) {
+      stepMatch(attract, [
+        droidInput(attract, 0, 6),
+        droidInput(attract, 1, 6),
+      ]);
+      acc -= TICK_DT;
+      if (attract.phase === "over") {
+        attract = createMatch({
+          minutes: 3,
+          controllers: ["droid", "droid"],
+          droidLevels: [6, 6],
+        });
+      }
+    }
+    renderer.render(attract, [0, 1], true);
+    hud.draw(attract, true, 0);
+  } else if (state && config) {
+    if (!online) {
+      while (acc >= TICK_DT) {
+        const inputs = localInputs();
+        stepMatch(state, inputs);
+        handleEvents(state);
+        acc -= TICK_DT;
+      }
+    } else {
+      acc = 0;
+      sendOnlineInput();
+    }
+    renderer.render(state, split ? [0, 1] : [localPlayer], split);
+    hud.draw(state, split, localPlayer);
+    audio.setBuzz(buzzStrength(state, localPlayer));
+    if (state.phase === "over") {
+      showResult();
+    }
+  }
+
+  requestAnimationFrame(loop);
+}
+
+function localInputs(): [typeof EMPTY_INPUT, typeof EMPTY_INPUT] {
+  if (!config || !state) {
+    return [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }];
+  }
+  const a =
+    config.controllers[0] === "droid"
+      ? droidInput(state, 0, config.droidLevels[0])
+      : readLocalInput(0, split ? "split" : "solo");
+  const b =
+    config.controllers[1] === "droid"
+      ? droidInput(state, 1, config.droidLevels[1])
+      : readLocalInput(1, "split");
+  return [a, b];
+}
+
+function sendOnlineInput(): void {
+  seq += 1;
+  net.send({ type: "input", seq, input: readLocalInput(localPlayer, "solo") });
+}
+
+function handleEvents(current: GameState): void {
+  for (const event of current.events) {
+    if (event.type === "snap" && event.player === localPlayer) audio.snap();
+    if (event.type === "capture") audio.capture();
+    if (event.type === "shot" || event.type === "steal") audio.shot();
+    if (event.type === "bounce") audio.bounce();
+    if (event.type === "wall") audio.wall();
+    if (event.type === "goal" && event.player !== undefined) {
+      audio.goal(event.player);
+      renderer.pulseGoal(event.player);
+    }
+  }
+}
+
+async function unlockAudio(): Promise<void> {
+  await audio.unlock();
+  audio.startMusic();
+}
+
+function showMenu(): void {
+  clearResultTimer();
+  mode = "menu";
+  online = false;
+  state = null;
+  menu.classList.remove("hidden");
+  lobby.classList.add("hidden");
+  result.classList.add("hidden");
+  touch.classList.add("hidden");
+  net.send({ type: "leave" });
+  statusEl.textContent = "";
+  setCupTitle();
+  audio.startMusic();
+}
+
+function setCupTitle(): void {
+  const tag = document.getElementById("cup-title");
+  if (tag) {
+    tag.textContent = randomGalaxyCupFinal();
+  }
+}
+
+function clearResultTimer(): void {
+  if (resultTimer) {
+    window.clearTimeout(resultTimer);
+    resultTimer = 0;
+  }
+}
+
+function startLocal(next: MatchConfig, useSplit: boolean): void {
+  resetDroids();
+  config = next;
+  state = createMatch(next);
+  mode = "local";
+  online = false;
+  split = useSplit;
+  localPlayer = 0;
+  menu.classList.add("hidden");
+  result.classList.add("hidden");
+  touch.classList.toggle("hidden", useSplit);
+  clearResultTimer();
+  setCupTitle();
+  audio.stopMusic();
+  audio.gameStart();
+}
+
+function startOnline(next: MatchConfig, playerId: PlayerId): void {
+  config = next;
+  state = createMatch(next);
+  mode = "online";
+  online = true;
+  split = false;
+  localPlayer = playerId;
+  menu.classList.add("hidden");
+  lobby.classList.add("hidden");
+  result.classList.add("hidden");
+  touch.classList.remove("hidden");
+  clearResultTimer();
+  setCupTitle();
+  audio.stopMusic();
+  audio.gameStart();
+}
+
+function showResult(): void {
+  if (!state || !result.classList.contains("hidden")) {
+    return;
+  }
+  const title = document.getElementById("result-title")!;
+  const score = document.getElementById("result-score")!;
+  if (state.winner === 0) title.textContent = "Purple wins";
+  else if (state.winner === 1) title.textContent = "Orange wins";
+  else title.textContent = "Match over";
+  score.textContent = `${state.scores[0]}  —  ${state.scores[1]}`;
+  result.classList.remove("hidden");
+  audio.startMusic();
+  clearResultTimer();
+  resultTimer = window.setTimeout(() => {
+    resultTimer = 0;
+    showMenu();
+  }, RESULT_WAIT_MS);
+}
+
+function minutes(): number {
+  return Number((document.getElementById("minutes") as HTMLSelectElement).value);
+}
+
+function droidLevel(): number {
+  return Number((document.getElementById("droid") as HTMLSelectElement).value);
+}
+
+function callsign(): string {
+  return (document.getElementById("name") as HTMLInputElement).value;
+}
+
+document.getElementById("btn-droid")!.addEventListener("click", async () => {
+  await unlockAudio();
+  startLocal(
+    {
+      minutes: minutes(),
+      controllers: ["human", "droid"],
+      droidLevels: [droidLevel(), droidLevel()],
+    },
+    true,
+  );
+});
+
+document.getElementById("btn-local")!.addEventListener("click", async () => {
+  await unlockAudio();
+  startLocal(
+    {
+      minutes: minutes(),
+      controllers: ["human", "human"],
+      droidLevels: [5, 5],
+    },
+    true,
+  );
+});
+
+document.getElementById("btn-demo")!.addEventListener("click", async () => {
+  await unlockAudio();
+  startLocal(
+    {
+      minutes: minutes(),
+      controllers: ["droid", "droid"],
+      droidLevels: [droidLevel(), Math.max(1, droidLevel() - 1)],
+    },
+    true,
+  );
+});
+
+document.getElementById("btn-quick")!.addEventListener("click", async () => {
+  await unlockAudio();
+  await ensureNet();
+  net.send({ type: "quick", name: callsign(), minutes: minutes() });
+  statusEl.textContent = "Searching the ethercast for an opponent...";
+});
+
+document.getElementById("btn-create")!.addEventListener("click", async () => {
+  await unlockAudio();
+  await ensureNet();
+  net.send({ type: "create", name: callsign(), minutes: minutes() });
+});
+
+document.getElementById("btn-join")!.addEventListener("click", async () => {
+  await unlockAudio();
+  await ensureNet();
+  const room = (document.getElementById("room") as HTMLInputElement).value;
+  net.send({ type: "join", name: callsign(), room });
+});
+
+document.getElementById("btn-start")!.addEventListener("click", () => {
+  net.send({ type: "start" });
+});
+
+document.getElementById("btn-lobby-leave")!.addEventListener("click", () => {
+  net.send({ type: "leave" });
+  showMenu();
+});
+
+document.getElementById("btn-again")!.addEventListener("click", () => {
+  clearResultTimer();
+  result.classList.add("hidden");
+  if (online) {
+    net.send({ type: "rematch" });
+    return;
+  }
+  if (config) {
+    startLocal(config, split);
+  }
+});
+
+document.getElementById("btn-menu")!.addEventListener("click", () => {
+  showMenu();
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyM") {
+    audio.setMuted(!audio.muted);
+  }
+  if (event.code === "Escape") {
+    showMenu();
+    audio.startMusic();
+  }
+});
+
+async function ensureNet(): Promise<void> {
+  net.onMessage = (msg) => {
+    if (msg.type === "welcome") {
+      host = msg.host;
+      localPlayer = msg.playerId;
+      menu.classList.add("hidden");
+      lobby.classList.remove("hidden");
+      (document.getElementById("lobby-title") as HTMLElement).textContent = `Room ${msg.room}`;
+    } else if (msg.type === "lobby") {
+      (document.getElementById("lobby-players") as HTMLElement).textContent =
+        msg.players.join("  vs  ") +
+        (msg.players.length < 2
+          ? "  · waiting for opponent"
+          : msg.host
+            ? ""
+            : "  · waiting for host to start");
+      document.getElementById("btn-start")!.classList.toggle("hidden", !msg.host || msg.players.length < 2);
+    } else if (msg.type === "queued") {
+      statusEl.textContent = "Waiting in the quick-match queue...";
+    } else if (msg.type === "start") {
+      startOnline(msg.config, msg.playerId);
+    } else if (msg.type === "state") {
+      if (state) {
+        handleEvents(msg.state);
+      }
+      state = msg.state;
+    } else if (msg.type === "error") {
+      statusEl.textContent = msg.message;
+    } else if (msg.type === "opponentLeft") {
+      statusEl.textContent = "Opponent left the Grid.";
+      showMenu();
+    }
+  };
+  net.onClose = () => {
+    if (mode === "online") {
+      statusEl.textContent = "Lost connection to the Grid.";
+      showMenu();
+    }
+  };
+  try {
+    await net.connect();
+  } catch (error) {
+    statusEl.textContent = error instanceof Error ? error.message : "Network error";
+    throw error;
+  }
+}
+
+void host;

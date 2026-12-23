@@ -1,0 +1,227 @@
+@font-face {
+  font-family: "LED Counter 7";
+  src: url("../font/led_counter-7.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --purple: #c56bff;
+  --orange: #ff9a33;
+  --gold: #ffe14a;
+  --ink: #071018;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #02060c;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+}
+
+#view,
+#hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#hud {
+  pointer-events: none;
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(61, 126, 201, 0.18), transparent 42%),
+    linear-gradient(180deg, rgba(2, 8, 16, 0.28), rgba(2, 8, 16, 0.72));
+  z-index: 4;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.brand {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.eyebrow {
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-size: 12px;
+}
+
+h1,
+h2 {
+  font-family: Orbitron, sans-serif;
+  margin: 8px 0;
+}
+
+h1 {
+  font-size: clamp(42px, 8vw, 84px);
+  letter-spacing: 0.12em;
+  color: white;
+  text-shadow: 0 0 24px rgba(197, 107, 255, 0.45);
+}
+
+h1.logo {
+  margin: 12px 0 10px;
+  line-height: 0;
+  text-shadow: none;
+}
+
+h1.logo img {
+  display: block;
+  width: min(720px, 86vw);
+  height: auto;
+  margin: 0 auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.18));
+}
+
+.tag {
+  color: #c9d7ea;
+  margin: 0;
+}
+
+.card {
+  width: min(520px, calc(100vw - 32px));
+  padding: 22px;
+  border: 1px solid rgba(255, 225, 74, 0.28);
+  background: rgba(6, 12, 22, 0.88);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+  color: #d7e4f5;
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
+
+input,
+select {
+  background: #0d1726;
+  color: white;
+  border: 1px solid #345;
+  padding: 8px 10px;
+}
+
+.actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  padding: 11px 14px;
+  background: linear-gradient(180deg, #7a3dff, #4d1fb8);
+  color: white;
+  letter-spacing: 0.06em;
+}
+
+button:hover {
+  filter: brightness(1.08);
+}
+
+.join-row {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 8px;
+}
+
+#room {
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+.status,
+.help {
+  color: #9eb0c7;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#result-score {
+  color: var(--gold);
+  margin: 8px 0 16px;
+}
+
+#touch {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.stick,
+#fire-btn {
+  pointer-events: auto;
+}
+
+.stick {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.knob {
+  position: absolute;
+  left: 39px;
+  top: 39px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgba(255, 225, 74, 0.8);
+}
+
+#fire-btn {
+  position: absolute;
+  right: 24px;
+  bottom: 36px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ff9a33, #c45a00);
+}
+
+@media (min-width: 900px) {
+  #touch {
+    display: none !important;
+  }
+}

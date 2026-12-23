@@ -1,0 +1,55 @@
+# BallBlazer
+
+A browser recreation of the 1985 first-person Grid sport, with cleaner modern graphics, local split-screen, droid opponents, and online multiplayer.
+
+This is an unofficial fan project and is not affiliated with Lucasfilm, Atari, or Epyx.
+
+## Play
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite, usually [http://localhost:5173](http://localhost:5173).
+
+- **Play vs Droid**: split-screen match against a computer Rotofoil
+- **Local 2 Player**: same machine, split screen
+- **Watch Droids**: attract-mode demo
+- **Quick Match / Create Room / Join Room**: online 1v1
+
+## Controls
+
+| Action | Purple | Orange |
+| --- | --- | --- |
+| Move | WASD | Arrow keys |
+| Fire / steal | Space | Enter |
+
+Online and solo play also support a gamepad. Touch controls appear on smaller screens. Press `M` to mute, `Esc` to return to the menu.
+
+Song of the Grid plays on the menu, Game Start plays when a match begins, and the two goal jingles play for Purple and Orange scores.
+
+## Rules
+
+Pilot a Rotofoil across the curved checkerboard Grid. The craft automatically Rotosnaps to face the Plasmorb, or the opposing Goalbeams once the ball is captured. Push the Plasmorb through the moving Goalbeams to score:
+
+- 1 point close in
+- 2 points from mid-range
+- 3 points on an over-the-horizon shot
+
+The combined score never exceeds 10, so later goals steal points. Goalbeams shrink after every score. A regulation match lasts three minutes; a tie goes to sudden death.
+
+## Production
+
+```bash
+npm run build
+npm start
+```
+
+The game server listens on port `3001` by default, or `PORT` if set.
+
+## GitHub Pages
+
+The static client is published from `main` at [https://bsonej.github.io/ballblazer/](https://bsonej.github.io/ballblazer/).
+
+Local split-screen, droid matches, and attract mode work on Pages. Online rooms need the Node WebSocket server from `npm start`.
