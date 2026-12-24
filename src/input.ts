@@ -22,7 +22,10 @@ export function readLocalInput(player: PlayerId, scheme: "split" | "solo"): Cont
   if (scheme === "solo" || player === 0) {
     return merge(merge(keyboardPurple(), touch), pad);
   }
-  return merge(keyboardOrange(), pad);
+  if (player === 1) {
+    return merge(keyboardOrange(), pad);
+  }
+  return pad;
 }
 
 function keyboardPurple(): ControlInput {

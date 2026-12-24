@@ -44,9 +44,13 @@ export const MAX_COMBINED_SCORE = 10;
 export const DEFAULT_MINUTES = 3;
 export const FACEOFF_TIME = 1.6;
 export const GOAL_CELEBRATION_TIME = 2.4;
+export const OVERTIME_SECONDS = 30;
+export const OVERTIME_INTRO_TIME = 1;
 
-export const PLAYER_COLORS = [0xb44cff, 0xff8a1e] as const;
-export const PLAYER_CSS = ["#c56bff", "#ff9a33"] as const;
+export const PLAYER_COLORS = [0xb44cff, 0xff8a1e, 0x2ad4ff, 0x8dff3a] as const;
+export const PLAYER_CSS = ["#c56bff", "#ff9a33", "#3adfff", "#9dff4a"] as const;
+export const PLAYER_LIGHT_COLORS = [0xe4c4ff, 0xffd2a0, 0xb6f1ff, 0xd6ffb0] as const;
+export const GOAL_FADE_STEP = 0.5;
 export const BALL_YELLOW = 0xffe14a;
 
 export const SKY_COLOR = 0x4a8ad4;

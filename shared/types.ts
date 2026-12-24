@@ -1,7 +1,9 @@
-export type PlayerId = 0 | 1;
+export type PlayerId = 0 | 1 | 2 | 3;
+export type PlayerCount = 2 | 4;
 export type Facing = 0 | 1 | 2 | 3;
 export type Phase = "faceoff" | "play" | "goal" | "over";
 export type ControllerKind = "human" | "droid";
+export type GoalAxis = "x" | "z";
 
 export interface ControlInput {
   forward: boolean;
@@ -30,9 +32,11 @@ export interface Ball {
 }
 
 export interface Goal {
+  x: number;
   z: number;
   dir: number;
   width: number;
+  axis: GoalAxis;
 }
 
 export type GameEventType =
@@ -44,6 +48,7 @@ export type GameEventType =
   | "wall"
   | "goal"
   | "faceoff"
+  | "overtime"
   | "win";
 
 export interface GameEvent {
@@ -58,13 +63,15 @@ export interface GameState {
   duration: number;
   phase: Phase;
   phaseTimer: number;
-  scores: [number, number];
+  playerCount: PlayerCount;
+  scores: number[];
   goalsScored: number;
   overtime: boolean;
+  overtimeIntro: number;
   winner: PlayerId | "draw" | null;
-  crafts: [Craft, Craft];
+  crafts: Craft[];
   ball: Ball;
-  goals: [Goal, Goal];
+  goals: Goal[];
   faceoffSide: 1 | -1;
   lastTouch: PlayerId | null;
   lastShotBy: PlayerId | null;
@@ -73,8 +80,8 @@ export interface GameState {
 
 export interface MatchConfig {
   minutes: number;
-  controllers: [ControllerKind, ControllerKind];
-  droidLevels: [number, number];
+  controllers: ControllerKind[];
+  droidLevels: number[];
 }
 
 export const EMPTY_INPUT: ControlInput = {
@@ -84,3 +91,11 @@ export const EMPTY_INPUT: ControlInput = {
   right: false,
   fire: false,
 };
+
+export function playerIds(count: number): PlayerId[] {
+  return Array.from({ length: count }, (_, i) => i as PlayerId);
+}
+
+export function opponentId(id: PlayerId): PlayerId {
+  return (id ^ 1) as PlayerId;
+}

@@ -27,7 +27,7 @@ Open the local URL printed by Vite, usually [http://localhost:5173](http://local
 
 Online and solo play also support a gamepad. Touch controls appear on smaller screens. Press `M` to mute, `Esc` to return to the menu.
 
-Song of the Grid plays on the menu, Game Start plays when a match begins, and the two goal jingles play for Purple and Orange scores.
+Song of the Grid plays on the menu, Game Start plays when a match begins, Goal Jingle #1 plays for goals during the match, Goal Jingle #2 plays for the winning goal before the song fades back in, and the overtime clip plays once when a tied regulation match goes to overtime.
 
 ## Rules
 
@@ -37,7 +37,7 @@ Pilot a Rotofoil across the curved checkerboard Grid. The craft automatically Ro
 - 2 points from mid-range
 - 3 points on an over-the-horizon shot
 
-The combined score never exceeds 10, so later goals steal points. Goalbeams shrink after every score. A regulation match lasts three minutes; a tie goes to sudden death.
+The combined score never exceeds 10, so later goals steal points. Goalbeams shrink after every score. A regulation match lasts three minutes; a tie goes to one 30-second overtime. The next score wins, and a still-tied overtime is a draw.
 
 ## Production
 

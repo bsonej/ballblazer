@@ -29,8 +29,8 @@ interface Room {
   minutes: number;
   started: boolean;
   state: GameState | null;
-  inputs: [ControlInput, ControlInput];
-  acks: [number, number];
+  inputs: ControlInput[];
+  acks: number[];
   timer: NodeJS.Timeout | null;
 }
 
@@ -227,9 +227,9 @@ function tickRoom(room: Room): void {
   }
   stepMatch(room.state, room.inputs);
   const snapshot = serializeState(room.state);
-  send(room.host, { type: "state", state: snapshot, ack: room.acks[0] });
+  send(room.host, { type: "state", state: snapshot, ack: room.acks[0] ?? 0 });
   if (room.guest) {
-    send(room.guest, { type: "state", state: snapshot, ack: room.acks[1] });
+    send(room.guest, { type: "state", state: snapshot, ack: room.acks[1] ?? 0 });
   }
 }
 

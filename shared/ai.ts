@@ -1,6 +1,6 @@
-import { HALF_LENGTH, HORIZON_DISTANCE, PULLFIELD, PUSHFIELD } from "./constants";
-import { facingVector, rightVector } from "./simulation";
-import type { ControlInput, GameState, PlayerId } from "./types";
+import { HORIZON_DISTANCE, PULLFIELD, PUSHFIELD } from "./constants";
+import { attackGoalIndex, facingVector, rightVector } from "./simulation";
+import type { ControlInput, GameState, Goal, PlayerId } from "./types";
 import { EMPTY_INPUT } from "./types";
 
 interface Brain {
@@ -8,14 +8,17 @@ interface Brain {
   jitter: number;
 }
 
-const brains: [Brain, Brain] = [
+const brains: Brain[] = [
+  { wait: 0, jitter: 0 },
+  { wait: 0, jitter: 0 },
   { wait: 0, jitter: 0 },
   { wait: 0, jitter: 0 },
 ];
 
 export function resetDroids(): void {
-  brains[0] = { wait: 0, jitter: 0 };
-  brains[1] = { wait: 0, jitter: 0 };
+  for (let i = 0; i < brains.length; i += 1) {
+    brains[i] = { wait: 0, jitter: 0 };
+  }
 }
 
 export function droidInput(state: GameState, id: PlayerId, level: number): ControlInput {
@@ -24,7 +27,7 @@ export function droidInput(state: GameState, id: PlayerId, level: number): Contr
   }
 
   const skill = Math.max(1, Math.min(9, level));
-  const brain = brains[id];
+  const brain = brains[id]!;
   brain.wait -= 1 / 60;
   if (brain.wait > 0) {
     return holdToward(state, id, brain.jitter);
@@ -32,29 +35,27 @@ export function droidInput(state: GameState, id: PlayerId, level: number): Contr
   brain.wait = Math.max(0.02, 0.22 - skill * 0.02);
   brain.jitter = (Math.random() - 0.5) * (10 - skill) * 1.4;
 
-  const craft = state.crafts[id];
-  const opponent = state.crafts[1 - id];
-  const attackX = id === 0 ? HALF_LENGTH : -HALF_LENGTH;
-  const defendX = id === 0 ? -HALF_LENGTH : HALF_LENGTH;
-  const goal = state.goals[id === 0 ? 1 : 0];
+  const craft = state.crafts[id]!;
+  const attackGoal = state.goals[attackGoalIndex(id)]!;
+  const homeGoal = state.goals[id]!;
 
   if (craft.hasBall) {
-    const distGoal = Math.abs(craft.x - attackX);
-    const aligned = Math.abs(state.ball.z - goal.z) < goal.width * (0.18 + (9 - skill) * 0.03);
+    const distGoal = distanceToGoal(craft, attackGoal);
+    const aligned = goalAligned(state, attackGoal, 0.18 + (9 - skill) * 0.03);
     const wantOth = skill >= 5 && distGoal < HORIZON_DISTANCE + 8 && distGoal > HORIZON_DISTANCE - 18;
     const closeShot = distGoal < 28 + skill * 2;
     if (aligned && (closeShot || wantOth || distGoal < 55)) {
       return { ...EMPTY_INPUT, fire: true, back: wantOth };
     }
-    const targetZ = goal.z + brain.jitter * 0.15;
-    return steer(state, id, craft.x + (id === 0 ? 12 : -12), targetZ, false);
+    const approach = approachPoint(craft, attackGoal, 12, brain.jitter * 0.15);
+    return steer(state, id, approach.x, approach.z, false);
   }
 
-  if (state.ball.heldBy === (1 - id)) {
-    const side = Math.sign(craft.z - opponent.z || 1);
-    const chaseX = opponent.x + (id === 0 ? -4 : 4);
-    const chaseZ = opponent.z + side * 4;
-    const input = steer(state, id, chaseX, chaseZ, false);
+  const holder = state.ball.heldBy;
+  if (holder !== null && holder !== id) {
+    const opponent = state.crafts[holder]!;
+    const side = Math.sign((craft.z - opponent.z) || (craft.x - opponent.x) || 1);
+    const input = steer(state, id, opponent.x + side * 3, opponent.z + side * 3, false);
     const d = Math.hypot(craft.x - state.ball.x, craft.z - state.ball.z);
     if (d < PUSHFIELD - (9 - skill) * 0.35) {
       input.fire = true;
@@ -63,9 +64,12 @@ export function droidInput(state: GameState, id: PlayerId, level: number): Contr
   }
 
   const ball = state.ball;
-  const ownGoalDanger = Math.abs(ball.x - defendX) < 40 && Math.abs(ball.vx) > 8;
+  const ownGoalDanger = distanceToGoal(ball, homeGoal) < 40 && Math.hypot(ball.vx, ball.vz) > 8;
   if (ownGoalDanger && skill >= 3) {
-    return steer(state, id, defendX + (id === 0 ? 16 : -16), ball.z, false);
+    if (homeGoal.axis === "x") {
+      return steer(state, id, homeGoal.x + (homeGoal.x < 0 ? 16 : -16), ball.z, false);
+    }
+    return steer(state, id, ball.x, homeGoal.z + (homeGoal.z < 0 ? 16 : -16), false);
   }
 
   const leadX = ball.x + ball.vx * (0.18 + skill * 0.02);
@@ -79,12 +83,38 @@ export function droidInput(state: GameState, id: PlayerId, level: number): Contr
 }
 
 function holdToward(state: GameState, id: PlayerId, jitter: number): ControlInput {
-  const craft = state.crafts[id];
+  const craft = state.crafts[id]!;
   if (craft.hasBall) {
-    const goal = state.goals[id === 0 ? 1 : 0];
-    return steer(state, id, craft.x, goal.z + jitter * 0.1, false);
+    const goal = state.goals[attackGoalIndex(id)]!;
+    const target = approachPoint(craft, goal, 0, jitter * 0.1);
+    return steer(state, id, target.x, target.z, false);
   }
   return steer(state, id, state.ball.x, state.ball.z, false);
+}
+
+function distanceToGoal(point: { x: number; z: number }, goal: Goal): number {
+  return goal.axis === "x" ? Math.abs(point.x - goal.x) : Math.abs(point.z - goal.z);
+}
+
+function goalAligned(state: GameState, goal: Goal, slack: number): boolean {
+  if (goal.axis === "x") {
+    return Math.abs(state.ball.z - goal.z) < goal.width * slack;
+  }
+  return Math.abs(state.ball.x - goal.x) < goal.width * slack;
+}
+
+function approachPoint(
+  from: { x: number; z: number },
+  goal: Goal,
+  advance: number,
+  jitter: number,
+): { x: number; z: number } {
+  if (goal.axis === "x") {
+    const dir = Math.sign(goal.x - from.x) || Math.sign(goal.x) || 1;
+    return { x: from.x + dir * advance, z: goal.z + jitter };
+  }
+  const dir = Math.sign(goal.z - from.z) || Math.sign(goal.z) || 1;
+  return { x: goal.x + jitter, z: from.z + dir * advance };
 }
 
 function steer(
@@ -94,7 +124,7 @@ function steer(
   tz: number,
   fire: boolean,
 ): ControlInput {
-  const craft = state.crafts[id];
+  const craft = state.crafts[id]!;
   const facing = facingVector(craft.facing);
   const right = rightVector(craft.facing);
   const dx = tx - craft.x;

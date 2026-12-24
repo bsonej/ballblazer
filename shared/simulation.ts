@@ -20,6 +20,8 @@ import {
   HOLD_DISTANCE,
   HORIZON_DISTANCE,
   MAX_COMBINED_SCORE,
+  OVERTIME_INTRO_TIME,
+  OVERTIME_SECONDS,
   PULLFIELD,
   PUSHFIELD,
   SCORE_CLOSE,
@@ -34,12 +36,20 @@ import type {
   GameState,
   Goal,
   MatchConfig,
+  PlayerCount,
   PlayerId,
 } from "./types";
-import { EMPTY_INPUT } from "./types";
+import { EMPTY_INPUT, opponentId, playerIds } from "./types";
 
 const FACING_X: Record<Facing, number> = { 0: 1, 1: 0, 2: -1, 3: 0 };
 const FACING_Z: Record<Facing, number> = { 0: 0, 1: 1, 2: 0, 3: -1 };
+
+const HOME_SPAWN: Record<PlayerId, { x: number; z: number; facing: Facing }> = {
+  0: { x: -HALF_LENGTH + 18, z: 0, facing: 0 },
+  1: { x: HALF_LENGTH - 18, z: 0, facing: 2 },
+  2: { x: 0, z: -HALF_WIDTH + 18, facing: 1 },
+  3: { x: 0, z: HALF_WIDTH - 18, facing: 3 },
+};
 
 export function facingVector(facing: Facing): { x: number; z: number } {
   return { x: FACING_X[facing], z: FACING_Z[facing] };
@@ -54,21 +64,40 @@ export function goalWidthFor(goalsScored: number): number {
   return GOAL_START_WIDTH + (GOAL_MIN_WIDTH - GOAL_START_WIDTH) * t;
 }
 
+export function homeGoalIndex(id: PlayerId): PlayerId {
+  return id;
+}
+
+export function attackGoalIndex(id: PlayerId): PlayerId {
+  return opponentId(id);
+}
+
+export function attackFacing(id: PlayerId): Facing {
+  if (id === 0) return 0;
+  if (id === 1) return 2;
+  if (id === 2) return 1;
+  return 3;
+}
+
 export function createMatch(config: MatchConfig): GameState {
   const duration = Math.max(1, Math.min(9, config.minutes)) * 60;
+  const playerCount: PlayerCount = config.controllers.length >= 4 ? 4 : 2;
+  const ids = playerIds(playerCount);
   const state: GameState = {
     tick: 0,
     timeLeft: duration,
     duration,
     phase: "faceoff",
     phaseTimer: FACEOFF_TIME,
-    scores: [0, 0],
+    playerCount,
+    scores: ids.map(() => 0),
     goalsScored: 0,
     overtime: false,
+    overtimeIntro: 0,
     winner: null,
-    crafts: [makeCraft(-HALF_LENGTH + 18, 0), makeCraft(HALF_LENGTH - 18, 0)],
+    crafts: ids.map((id) => makeCraft(id)),
     ball: { x: 0, z: 0, vx: 0, vz: 0, heldBy: null },
-    goals: [makeGoal(1), makeGoal(-1)],
+    goals: ids.map((id) => makeGoal(id)),
     faceoffSide: 1,
     lastTouch: null,
     lastShotBy: null,
@@ -78,20 +107,30 @@ export function createMatch(config: MatchConfig): GameState {
   return state;
 }
 
-function makeCraft(x: number, z: number): Craft {
+function makeCraft(id: PlayerId): Craft {
+  const spawn = HOME_SPAWN[id];
   return {
-    x,
-    z,
+    x: spawn.x,
+    z: spawn.z,
     vx: 0,
     vz: 0,
-    facing: x < 0 ? 0 : 2,
+    facing: spawn.facing,
     hasBall: false,
     captureCooldown: 0,
   };
 }
 
-function makeGoal(dir: number): Goal {
-  return { z: 0, dir, width: GOAL_START_WIDTH };
+function makeGoal(id: PlayerId): Goal {
+  if (id === 0) {
+    return { x: -HALF_LENGTH, z: 0, dir: 1, width: GOAL_START_WIDTH, axis: "x" };
+  }
+  if (id === 1) {
+    return { x: HALF_LENGTH, z: 0, dir: -1, width: GOAL_START_WIDTH, axis: "x" };
+  }
+  if (id === 2) {
+    return { x: 0, z: -HALF_WIDTH, dir: 1, width: GOAL_START_WIDTH, axis: "z" };
+  }
+  return { x: 0, z: HALF_WIDTH, dir: -1, width: GOAL_START_WIDTH, axis: "z" };
 }
 
 export function cloneState(state: GameState): GameState {
@@ -100,7 +139,7 @@ export function cloneState(state: GameState): GameState {
 
 export function stepMatch(
   state: GameState,
-  inputs: [ControlInput, ControlInput],
+  inputs: ControlInput[],
   dt = TICK_DT,
 ): GameState {
   state.events = [];
@@ -115,10 +154,10 @@ export function stepMatch(
   if (state.phase === "faceoff") {
     state.phaseTimer -= dt;
     parkBallForFaceoff(state);
-    for (const id of [0, 1] as PlayerId[]) {
+    for (const id of playerIds(state.playerCount)) {
       integrateCraft(state, id, inputs[id] ?? EMPTY_INPUT, dt);
     }
-    resolveCraftCollision(state);
+    resolveCraftCollisions(state);
     updateFacing(state);
     if (state.phaseTimer <= 0) {
       launchFaceoff(state);
@@ -141,25 +180,27 @@ export function stepMatch(
     return state;
   }
 
-  if (!state.overtime) {
+  if (state.overtimeIntro > 0) {
+    state.overtimeIntro = Math.max(0, state.overtimeIntro - dt);
+  } else {
     state.timeLeft = Math.max(0, state.timeLeft - dt);
   }
 
-  for (const id of [0, 1] as PlayerId[]) {
+  for (const id of playerIds(state.playerCount)) {
     integrateCraft(state, id, inputs[id] ?? EMPTY_INPUT, dt);
   }
 
-  resolveCraftCollision(state);
+  resolveCraftCollisions(state);
   handleFields(state, inputs, dt);
   integrateBall(state, dt);
   checkGoals(state);
   updateFacing(state);
 
-  if (!state.overtime && state.timeLeft <= 0 && state.phase === "play") {
-    if (state.scores[0] === state.scores[1]) {
-      state.overtime = true;
+  if (state.timeLeft <= 0 && state.phase === "play") {
+    if (state.overtime) {
+      endDraw(state);
     } else {
-      endMatch(state, state.scores[0] > state.scores[1] ? 0 : 1);
+      settleRegulation(state);
     }
   }
 
@@ -167,32 +208,32 @@ export function stepMatch(
 }
 
 function parkCraftsForFaceoff(state: GameState): void {
-  state.crafts[0].x = -HALF_LENGTH + 18;
-  state.crafts[0].z = 0;
-  state.crafts[0].vx = 0;
-  state.crafts[0].vz = 0;
-  state.crafts[1].x = HALF_LENGTH - 18;
-  state.crafts[1].z = 0;
-  state.crafts[1].vx = 0;
-  state.crafts[1].vz = 0;
-  state.crafts[0].hasBall = false;
-  state.crafts[1].hasBall = false;
+  for (const id of playerIds(state.playerCount)) {
+    state.crafts[id] = makeCraft(id);
+  }
   parkBallForFaceoff(state);
 }
 
 function parkBallForFaceoff(state: GameState): void {
   state.ball.heldBy = null;
-  state.ball.x = 0;
-  state.ball.z = state.faceoffSide * (HALF_WIDTH - 8);
+  if (state.playerCount === 2) {
+    state.ball.x = 0;
+    state.ball.z = state.faceoffSide * (HALF_WIDTH - 8);
+  } else {
+    state.ball.x = 0;
+    state.ball.z = 0;
+  }
   state.ball.vx = 0;
   state.ball.vz = 0;
 }
 
 function launchFaceoff(state: GameState): void {
-  state.ball.x = 0;
-  state.ball.z = state.faceoffSide * (HALF_WIDTH - 8);
-  state.ball.vx = 0;
-  state.ball.vz = -state.faceoffSide * FACEOFF_SPEED;
+  parkBallForFaceoff(state);
+  if (state.playerCount === 2) {
+    state.ball.vz = -state.faceoffSide * FACEOFF_SPEED;
+  } else {
+    state.ball.vx = state.faceoffSide * FACEOFF_SPEED;
+  }
   state.ball.heldBy = null;
 }
 
@@ -203,8 +244,6 @@ function resetFaceoff(state: GameState, flip: boolean): void {
   state.phase = "faceoff";
   state.phaseTimer = FACEOFF_TIME;
   state.lastShotBy = null;
-  state.crafts[0] = makeCraft(-HALF_LENGTH + 18, 0);
-  state.crafts[1] = makeCraft(HALF_LENGTH - 18, 0);
   parkCraftsForFaceoff(state);
 }
 
@@ -212,14 +251,26 @@ function moveGoals(state: GameState, dt: number): void {
   const width = goalWidthFor(state.goalsScored);
   for (const goal of state.goals) {
     goal.width = width;
-    const limit = HALF_WIDTH - width / 2 - 1.5;
-    goal.z += goal.dir * GOAL_SPEED * dt;
-    if (goal.z > limit) {
-      goal.z = limit;
-      goal.dir = -1;
-    } else if (goal.z < -limit) {
-      goal.z = -limit;
-      goal.dir = 1;
+    if (goal.axis === "x") {
+      const limit = HALF_WIDTH - width / 2 - 1.5;
+      goal.z += goal.dir * GOAL_SPEED * dt;
+      if (goal.z > limit) {
+        goal.z = limit;
+        goal.dir = -1;
+      } else if (goal.z < -limit) {
+        goal.z = -limit;
+        goal.dir = 1;
+      }
+    } else {
+      const limit = HALF_LENGTH - width / 2 - 1.5;
+      goal.x += goal.dir * GOAL_SPEED * dt;
+      if (goal.x > limit) {
+        goal.x = limit;
+        goal.dir = -1;
+      } else if (goal.x < -limit) {
+        goal.x = -limit;
+        goal.dir = 1;
+      }
     }
   }
 }
@@ -230,7 +281,7 @@ function integrateCraft(
   input: ControlInput,
   dt: number,
 ): void {
-  const craft = state.crafts[id];
+  const craft = state.crafts[id]!;
   craft.captureCooldown = Math.max(0, craft.captureCooldown - dt);
 
   const facing = facingVector(craft.facing);
@@ -299,9 +350,18 @@ function clampCraft(craft: Craft): void {
   }
 }
 
-function resolveCraftCollision(state: GameState): void {
-  const a = state.crafts[0];
-  const b = state.crafts[1];
+function resolveCraftCollisions(state: GameState): void {
+  const ids = playerIds(state.playerCount);
+  for (let i = 0; i < ids.length; i += 1) {
+    for (let j = i + 1; j < ids.length; j += 1) {
+      resolveCraftPair(state, ids[i]!, ids[j]!);
+    }
+  }
+}
+
+function resolveCraftPair(state: GameState, aId: PlayerId, bId: PlayerId): void {
+  const a = state.crafts[aId]!;
+  const b = state.crafts[bId]!;
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const dist = Math.hypot(dx, dz);
@@ -333,30 +393,42 @@ function resolveCraftCollision(state: GameState): void {
 
 function handleFields(
   state: GameState,
-  inputs: [ControlInput, ControlInput],
+  inputs: ControlInput[],
   _dt: number,
 ): void {
   const ball = state.ball;
+  const ids = playerIds(state.playerCount);
 
   if (ball.heldBy !== null) {
     const holder = ball.heldBy;
-    const craft = state.crafts[holder];
+    const craft = state.crafts[holder]!;
     attachBall(state, holder);
-    if (inputs[holder].fire) {
+    if (inputs[holder]?.fire) {
       shootBall(state, holder);
       return;
     }
-    const thief = (1 - holder) as PlayerId;
-    if (inputs[thief].fire && dist(state.crafts[thief], ball) <= PUSHFIELD) {
+    let thief: PlayerId | null = null;
+    let thiefDist = PUSHFIELD;
+    for (const id of ids) {
+      if (id === holder || !inputs[id]?.fire) {
+        continue;
+      }
+      const d = dist(state.crafts[id]!, ball);
+      if (d <= thiefDist) {
+        thief = id;
+        thiefDist = d;
+      }
+    }
+    if (thief !== null) {
       stealBall(state, thief);
     }
     return;
   }
 
-  for (const id of [0, 1] as PlayerId[]) {
-    const craft = state.crafts[id];
+  for (const id of ids) {
+    const craft = state.crafts[id]!;
     const d = dist(craft, ball);
-    if (inputs[id].fire && d <= PUSHFIELD && craft.captureCooldown <= 0) {
+    if (inputs[id]?.fire && d <= PUSHFIELD && craft.captureCooldown <= 0) {
       dribbleBall(state, id);
     }
   }
@@ -367,9 +439,9 @@ function handleFields(
 
   let best: PlayerId | null = null;
   let bestDist = PULLFIELD;
-  for (const id of [0, 1] as PlayerId[]) {
-    const craft = state.crafts[id];
-    if (craft.captureCooldown > 0 || inputs[id].fire) {
+  for (const id of ids) {
+    const craft = state.crafts[id]!;
+    if (craft.captureCooldown > 0 || inputs[id]?.fire) {
       continue;
     }
     const d = dist(craft, ball);
@@ -384,7 +456,7 @@ function handleFields(
 }
 
 function attachBall(state: GameState, holder: PlayerId): void {
-  const craft = state.crafts[holder];
+  const craft = state.crafts[holder]!;
   const facing = facingVector(craft.facing);
   state.ball.x = craft.x + facing.x * HOLD_DISTANCE;
   state.ball.z = craft.z + facing.z * HOLD_DISTANCE;
@@ -396,15 +468,16 @@ function attachBall(state: GameState, holder: PlayerId): void {
 
 function captureBall(state: GameState, id: PlayerId): void {
   state.ball.heldBy = id;
-  state.crafts[id].hasBall = true;
-  state.crafts[1 - id].hasBall = false;
+  for (const other of playerIds(state.playerCount)) {
+    state.crafts[other]!.hasBall = other === id;
+  }
   state.lastTouch = id;
   attachBall(state, id);
   pushEvent(state, { type: "capture", player: id });
 }
 
 function shootBall(state: GameState, id: PlayerId): void {
-  const craft = state.crafts[id];
+  const craft = state.crafts[id]!;
   const facing = facingVector(craft.facing);
   const right = rightVector(craft.facing);
   const lateral = ((state.ball.z - craft.z) * right.z + (state.ball.x - craft.x) * right.x) / HOLD_DISTANCE;
@@ -428,15 +501,15 @@ function stealBall(state: GameState, thief: PlayerId): void {
   if (holder === null) {
     return;
   }
-  const craft = state.crafts[thief];
+  const craft = state.crafts[thief]!;
   const ball = state.ball;
   let dx = ball.x - craft.x;
   let dz = ball.z - craft.z;
   const mag = Math.hypot(dx, dz) || 1;
   dx /= mag;
   dz /= mag;
-  state.crafts[holder].hasBall = false;
-  state.crafts[holder].captureCooldown = CAPTURE_COOLDOWN;
+  state.crafts[holder]!.hasBall = false;
+  state.crafts[holder]!.captureCooldown = CAPTURE_COOLDOWN;
   craft.captureCooldown = CAPTURE_COOLDOWN * 0.5;
   ball.heldBy = null;
   ball.vx = dx * (SHOT_SPEED * 0.72) + craft.vx * 0.2;
@@ -447,7 +520,7 @@ function stealBall(state: GameState, thief: PlayerId): void {
 }
 
 function dribbleBall(state: GameState, id: PlayerId): void {
-  const craft = state.crafts[id];
+  const craft = state.crafts[id]!;
   const ball = state.ball;
   let dx = ball.x - craft.x;
   let dz = ball.z - craft.z;
@@ -475,24 +548,20 @@ function integrateBall(state: GameState, dt: number): void {
   ball.x += ball.vx * dt;
   ball.z += ball.vz * dt;
 
-  const minZ = -HALF_WIDTH + BALL_RADIUS;
-  const maxZ = HALF_WIDTH - BALL_RADIUS;
-  if (ball.z < minZ) {
-    ball.z = minZ;
-    ball.vz = Math.abs(ball.vz) * BALL_WALL_BOUNCE;
-    pushEvent(state, { type: "wall" });
-  } else if (ball.z > maxZ) {
-    ball.z = maxZ;
-    ball.vz = -Math.abs(ball.vz) * BALL_WALL_BOUNCE;
-    pushEvent(state, { type: "wall" });
-  }
-
-  for (const id of [0, 1] as PlayerId[]) {
+  for (const id of playerIds(state.playerCount)) {
     bounceBallOffCraft(state, id);
   }
 
+  bounceBallOffWalls(state);
+}
+
+function bounceBallOffWalls(state: GameState): void {
+  const ball = state.ball;
   const minX = -HALF_LENGTH + BALL_RADIUS;
   const maxX = HALF_LENGTH - BALL_RADIUS;
+  const minZ = -HALF_WIDTH + BALL_RADIUS;
+  const maxZ = HALF_WIDTH - BALL_RADIUS;
+
   if (ball.x < minX && !ballInGoal(state, 0)) {
     ball.x = minX;
     ball.vx = Math.abs(ball.vx) * BALL_WALL_BOUNCE;
@@ -502,10 +571,33 @@ function integrateBall(state: GameState, dt: number): void {
     ball.vx = -Math.abs(ball.vx) * BALL_WALL_BOUNCE;
     pushEvent(state, { type: "wall" });
   }
+
+  if (state.playerCount === 2) {
+    if (ball.z < minZ) {
+      ball.z = minZ;
+      ball.vz = Math.abs(ball.vz) * BALL_WALL_BOUNCE;
+      pushEvent(state, { type: "wall" });
+    } else if (ball.z > maxZ) {
+      ball.z = maxZ;
+      ball.vz = -Math.abs(ball.vz) * BALL_WALL_BOUNCE;
+      pushEvent(state, { type: "wall" });
+    }
+    return;
+  }
+
+  if (ball.z < minZ && !ballInGoal(state, 2)) {
+    ball.z = minZ;
+    ball.vz = Math.abs(ball.vz) * BALL_WALL_BOUNCE;
+    pushEvent(state, { type: "wall" });
+  } else if (ball.z > maxZ && !ballInGoal(state, 3)) {
+    ball.z = maxZ;
+    ball.vz = -Math.abs(ball.vz) * BALL_WALL_BOUNCE;
+    pushEvent(state, { type: "wall" });
+  }
 }
 
 function bounceBallOffCraft(state: GameState, id: PlayerId): void {
-  const craft = state.crafts[id];
+  const craft = state.crafts[id]!;
   const ball = state.ball;
   const dx = ball.x - craft.x;
   const dz = ball.z - craft.z;
@@ -529,34 +621,55 @@ function bounceBallOffCraft(state: GameState, id: PlayerId): void {
   }
 }
 
-function ballInGoal(state: GameState, goalIndex: 0 | 1): boolean {
+export function ballInGoal(state: GameState, goalIndex: number): boolean {
   const goal = state.goals[goalIndex];
-  return Math.abs(state.ball.z - goal.z) <= goal.width / 2;
+  if (!goal) {
+    return false;
+  }
+  if (goal.axis === "x") {
+    return Math.abs(state.ball.z - goal.z) <= goal.width / 2;
+  }
+  return Math.abs(state.ball.x - goal.x) <= goal.width / 2;
+}
+
+function crossedGoalLine(state: GameState, goalIndex: number, held: boolean): boolean {
+  const goal = state.goals[goalIndex];
+  if (!goal || !ballInGoal(state, goalIndex)) {
+    return false;
+  }
+  const ball = state.ball;
+  const pad = held ? 0.2 : 0;
+  if (goal.axis === "x") {
+    return goal.x < 0 ? ball.x <= -HALF_LENGTH + pad : ball.x >= HALF_LENGTH - pad;
+  }
+  return goal.z < 0 ? ball.z <= -HALF_WIDTH + pad : ball.z >= HALF_WIDTH - pad;
 }
 
 function checkGoals(state: GameState): void {
-  const ball = state.ball;
-  if (ball.heldBy !== null) {
-    const holder = ball.heldBy;
-    if (holder === 0 && ball.x >= HALF_LENGTH - 0.2 && ballInGoal(state, 1)) {
-      scoreGoal(state, 0);
-    } else if (holder === 1 && ball.x <= -HALF_LENGTH + 0.2 && ballInGoal(state, 0)) {
-      scoreGoal(state, 1);
+  const held = state.ball.heldBy;
+  for (let i = 0; i < state.goals.length; i += 1) {
+    if (!crossedGoalLine(state, i, held !== null)) {
+      continue;
     }
+    const owner = i as PlayerId;
+    if (held === owner) {
+      continue;
+    }
+    const scorer = opponentId(owner);
+    if (scorer >= state.playerCount) {
+      continue;
+    }
+    scoreGoal(state, scorer, owner);
     return;
-  }
-
-  if (ball.x >= HALF_LENGTH && ballInGoal(state, 1)) {
-    scoreGoal(state, 0);
-  } else if (ball.x <= -HALF_LENGTH && ballInGoal(state, 0)) {
-    scoreGoal(state, 1);
   }
 }
 
-function scoreGoal(state: GameState, scorer: PlayerId): void {
-  const craft = state.crafts[scorer];
-  const goalX = scorer === 0 ? HALF_LENGTH : -HALF_LENGTH;
-  const distance = Math.abs(craft.x - goalX);
+function scoreGoal(state: GameState, scorer: PlayerId, goalIndex: PlayerId): void {
+  const craft = state.crafts[scorer]!;
+  const goal = state.goals[goalIndex]!;
+  const distance = goal.axis === "x"
+    ? Math.abs(craft.x - goal.x)
+    : Math.abs(craft.z - goal.z);
   let points = 1;
   if (distance >= HORIZON_DISTANCE) {
     points = 3;
@@ -571,28 +684,46 @@ function scoreGoal(state: GameState, scorer: PlayerId): void {
   state.ball.vx = 0;
   state.ball.vz = 0;
   state.ball.heldBy = null;
-  state.crafts[0].hasBall = false;
-  state.crafts[1].hasBall = false;
+  for (const id of playerIds(state.playerCount)) {
+    state.crafts[id]!.hasBall = false;
+  }
   pushEvent(state, { type: "goal", player: scorer, points });
 
   if (state.overtime) {
     endMatch(state, scorer);
     return;
   }
-  if (state.scores[scorer] >= MAX_COMBINED_SCORE) {
+  if ((state.scores[scorer] ?? 0) >= MAX_COMBINED_SCORE) {
     endMatch(state, scorer);
   }
 }
 
 function applyScore(state: GameState, scorer: PlayerId, points: number): void {
-  state.scores[scorer] += points;
-  const total = state.scores[0] + state.scores[1];
+  state.scores[scorer] = (state.scores[scorer] ?? 0) + points;
+  const other = opponentId(scorer);
+  const total = (state.scores[scorer] ?? 0) + (state.scores[other] ?? 0);
   if (total > MAX_COMBINED_SCORE) {
     const overflow = total - MAX_COMBINED_SCORE;
-    const other = (1 - scorer) as PlayerId;
-    state.scores[other] = Math.max(0, state.scores[other] - overflow);
-    state.scores[scorer] = Math.min(MAX_COMBINED_SCORE, state.scores[scorer]);
+    state.scores[other] = Math.max(0, (state.scores[other] ?? 0) - overflow);
+    state.scores[scorer] = Math.min(MAX_COMBINED_SCORE, state.scores[scorer] ?? 0);
   }
+}
+
+function settleRegulation(state: GameState): void {
+  const best = Math.max(...state.scores);
+  const leaders = playerIds(state.playerCount).filter((id) => state.scores[id] === best);
+  if (leaders.length !== 1) {
+    beginOvertime(state);
+    return;
+  }
+  endMatch(state, leaders[0]!);
+}
+
+function beginOvertime(state: GameState): void {
+  state.overtime = true;
+  state.overtimeIntro = OVERTIME_INTRO_TIME;
+  state.timeLeft = OVERTIME_SECONDS;
+  pushEvent(state, { type: "overtime" });
 }
 
 function endMatch(state: GameState, winner: PlayerId): void {
@@ -601,9 +732,15 @@ function endMatch(state: GameState, winner: PlayerId): void {
   state.phaseTimer = GOAL_CELEBRATION_TIME;
 }
 
+function endDraw(state: GameState): void {
+  state.winner = "draw";
+  state.phase = "goal";
+  state.phaseTimer = GOAL_CELEBRATION_TIME;
+}
+
 function updateFacing(state: GameState): void {
-  for (const id of [0, 1] as PlayerId[]) {
-    const craft = state.crafts[id];
+  for (const id of playerIds(state.playerCount)) {
+    const craft = state.crafts[id]!;
     const next = desiredFacing(state, id);
     if (next !== craft.facing) {
       craft.facing = next;
@@ -618,9 +755,9 @@ function updateFacing(state: GameState): void {
 }
 
 function desiredFacing(state: GameState, id: PlayerId): Facing {
-  const craft = state.crafts[id];
+  const craft = state.crafts[id]!;
   if (craft.hasBall) {
-    return id === 0 ? 0 : 2;
+    return attackFacing(id);
   }
   return facingToward(craft.x, craft.z, state.ball.x, state.ball.z, craft.facing);
 }
@@ -651,6 +788,9 @@ export function facingToward(
 
 export function buzzStrength(state: GameState, id: PlayerId): number {
   const craft = state.crafts[id];
+  if (!craft) {
+    return 0;
+  }
   const holder = state.ball.heldBy;
   if (holder === null || holder === id) {
     if (state.ball.heldBy === null) {
@@ -679,10 +819,10 @@ function pushEvent(state: GameState, event: GameEvent): void {
 export function serializeState(state: GameState): GameState {
   return {
     ...state,
-    crafts: [{ ...state.crafts[0] }, { ...state.crafts[1] }],
+    crafts: state.crafts.map((craft) => ({ ...craft })),
     ball: { ...state.ball },
-    goals: [{ ...state.goals[0] }, { ...state.goals[1] }],
-    scores: [state.scores[0], state.scores[1]],
+    goals: state.goals.map((goal) => ({ ...goal })),
+    scores: [...state.scores],
     events: [...state.events],
   };
 }

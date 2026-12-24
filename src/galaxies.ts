@@ -31,10 +31,13 @@ const GALAXIES = [
   "Milky Way",
 ] as const;
 
-export function randomGalaxyCupFinal(): string {
-  const name = GALAXIES[Math.floor(Math.random() * GALAXIES.length)]!.trim();
-  const titled = name.endsWith("Galaxy") || name.endsWith("Cloud") || name.endsWith("Object")
-    ? name
-    : `${name} Galaxy`;
+export function galaxyCupFinal(name: string): string {
+  const trimmed = name.trim();
+  const titled = /\bgalaxy\b/i.test(trimmed) ? trimmed : `${trimmed} Galaxy`;
   return `${titled} Cup Final`;
+}
+
+export function randomGalaxyCupFinal(): string {
+  const name = GALAXIES[Math.floor(Math.random() * GALAXIES.length)]!;
+  return galaxyCupFinal(name);
 }

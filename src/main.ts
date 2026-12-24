@@ -100,19 +100,17 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 
-function localInputs(): [typeof EMPTY_INPUT, typeof EMPTY_INPUT] {
+function localInputs(): typeof EMPTY_INPUT[] {
   if (!config || !state) {
     return [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }];
   }
-  const a =
-    config.controllers[0] === "droid"
-      ? droidInput(state, 0, config.droidLevels[0])
-      : readLocalInput(0, split ? "split" : "solo");
-  const b =
-    config.controllers[1] === "droid"
-      ? droidInput(state, 1, config.droidLevels[1])
-      : readLocalInput(1, "split");
-  return [a, b];
+  return config.controllers.map((kind, index) => {
+    const id = index as PlayerId;
+    if (kind === "droid") {
+      return droidInput(state!, id, config!.droidLevels[index] ?? 5);
+    }
+    return readLocalInput(id, split && id > 0 ? "split" : split ? "split" : "solo");
+  });
 }
 
 function sendOnlineInput(): void {
@@ -124,11 +122,15 @@ function handleEvents(current: GameState): void {
   for (const event of current.events) {
     if (event.type === "snap" && event.player === localPlayer) audio.snap();
     if (event.type === "capture") audio.capture();
-    if (event.type === "shot" || event.type === "steal") audio.shot();
+    if (event.type === "shot") audio.shot();
+    if (event.type === "steal") audio.steal();
     if (event.type === "bounce") audio.bounce();
     if (event.type === "wall") audio.wall();
+    if (event.type === "faceoff") audio.faceoff();
+    if (event.type === "overtime") audio.overtime();
+    if (event.type === "win" && current.winner !== "draw") audio.win();
     if (event.type === "goal" && event.player !== undefined) {
-      audio.goal(event.player);
+      audio.goal(current.winner !== null);
       renderer.pulseGoal(event.player);
     }
   }
@@ -151,7 +153,7 @@ function showMenu(): void {
   net.send({ type: "leave" });
   statusEl.textContent = "";
   setCupTitle();
-  audio.startMusic();
+  audio.startMusic(true);
 }
 
 function setCupTitle(): void {
@@ -210,8 +212,11 @@ function showResult(): void {
   const score = document.getElementById("result-score")!;
   if (state.winner === 0) title.textContent = "Purple wins";
   else if (state.winner === 1) title.textContent = "Orange wins";
+  else if (state.winner === 2) title.textContent = "Cyan wins";
+  else if (state.winner === 3) title.textContent = "Lime wins";
+  else if (state.winner === "draw") title.textContent = "Draw";
   else title.textContent = "Match over";
-  score.textContent = `${state.scores[0]}  —  ${state.scores[1]}`;
+  score.textContent = state.scores.join("  —  ");
   result.classList.remove("hidden");
   audio.startMusic();
   clearResultTimer();
@@ -264,6 +269,30 @@ document.getElementById("btn-demo")!.addEventListener("click", async () => {
       minutes: minutes(),
       controllers: ["droid", "droid"],
       droidLevels: [droidLevel(), Math.max(1, droidLevel() - 1)],
+    },
+    true,
+  );
+});
+
+document.getElementById("btn-four")!.addEventListener("click", async () => {
+  await unlockAudio();
+  startLocal(
+    {
+      minutes: minutes(),
+      controllers: ["human", "droid", "droid", "droid"],
+      droidLevels: [droidLevel(), droidLevel(), droidLevel(), droidLevel()],
+    },
+    true,
+  );
+});
+
+document.getElementById("btn-demo4")!.addEventListener("click", async () => {
+  await unlockAudio();
+  startLocal(
+    {
+      minutes: minutes(),
+      controllers: ["droid", "droid", "droid", "droid"],
+      droidLevels: [droidLevel(), droidLevel(), Math.max(1, droidLevel() - 1), Math.max(1, droidLevel() - 1)],
     },
     true,
   );

@@ -5,6 +5,11 @@ const LED_FONT = "LED Counter 7";
 const TIMER_TEMPLATE = "00:00:00";
 const TIMER_GHOST = "#2c3340";
 
+export function hudBarHeight(h: number, players: number): number {
+  const base = Math.max(54, Math.round(h * 0.08));
+  return players > 2 ? Math.max(92, Math.round(base * 1.75)) : base;
+}
+
 export class Hud {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -42,16 +47,13 @@ export class Hud {
       return;
     }
 
-    const barH = Math.max(54, Math.round(h * 0.08));
-    const barY = split ? Math.floor((h - barH) / 2) : 16;
+    const barH = hudBarHeight(h, state.playerCount);
+    const barY = split && state.playerCount === 2 ? Math.floor((h - barH) / 2) : 16;
     ctx.fillStyle = split ? "#05070c" : "rgba(5,7,12,0.72)";
     ctx.fillRect(0, barY, w, barH);
 
     this.drawScore(state, barY, barH, w);
 
-    if (state.overtime && state.phase !== "over") {
-      this.banner("SUDDEN DEATH", w, h, split);
-    }
     if (message) {
       this.banner(message, w, h, split);
     }
@@ -59,16 +61,15 @@ export class Hud {
 
   private drawScore(state: GameState, barY: number, barH: number, w: number): void {
     const ctx = this.ctx;
+    const rows = state.playerCount > 2 ? 2 : 1;
+    const radius = (w < 560 ? 6 : 8) * 1.2;
+    const rowGap = radius * 2 + 8;
+    const blockH = rows === 1 ? 0 : rowGap;
     const cy = barY + barH / 2;
-    let timerSize = Math.max(22, Math.round(barH * 0.6));
+    const topY = cy - blockH / 2;
+    let timerSize = Math.max(22, Math.round((rows === 1 ? barH : barH * 0.42) * 0.6));
     ctx.font = `${timerSize}px "${LED_FONT}", sans-serif`;
     let slot = Math.max(ctx.measureText("0").width, ctx.measureText(":").width);
-    const filled: Array<0 | 1 | null> = [];
-    for (let i = 0; i < state.scores[0]; i += 1) filled.push(0);
-    for (let i = 0; i < state.scores[1]; i += 1) filled.push(1);
-    while (filled.length < 10) filled.push(null);
-
-    const radius = (w < 560 ? 6 : 8) * 1.2;
     const gap = Math.min(34, Math.max(w < 560 ? 14 : 16, w / 28));
     const groupWidth = gap * 4;
     const leftStart = w * 0.25 - groupWidth / 2;
@@ -79,7 +80,33 @@ export class Hud {
       ctx.font = `${timerSize}px "${LED_FONT}", sans-serif`;
       slot = Math.max(ctx.measureText("0").width, ctx.measureText(":").width);
     }
-    const fill = scoreFill(state);
+
+    this.drawScoreRow(state, 0, 1, topY, leftStart, rightStart, gap, radius);
+    if (rows === 2) {
+      this.drawScoreRow(state, 2, 3, topY + rowGap, leftStart, rightStart, gap, radius);
+    }
+
+    this.drawTimer(state, w / 2, cy, timerSize, slot);
+  }
+
+  private drawScoreRow(
+    state: GameState,
+    leftPlayer: 0 | 1 | 2 | 3,
+    rightPlayer: 0 | 1 | 2 | 3,
+    cy: number,
+    leftStart: number,
+    rightStart: number,
+    gap: number,
+    radius: number,
+  ): void {
+    const ctx = this.ctx;
+    const filled: Array<0 | 1 | 2 | 3 | null> = [];
+    const leftScore = state.scores[leftPlayer] ?? 0;
+    const rightScore = state.scores[rightPlayer] ?? 0;
+    for (let i = 0; i < leftScore; i += 1) filled.push(leftPlayer);
+    for (let i = 0; i < rightScore; i += 1) filled.push(rightPlayer);
+    while (filled.length < 10) filled.push(null);
+    const fill = scoreFill(leftScore, rightScore, leftPlayer, rightPlayer);
     for (let i = 0; i < 10; i += 1) {
       const x = i < 5 ? leftStart + i * gap : rightStart + (i - 5) * gap;
       ctx.beginPath();
@@ -91,8 +118,6 @@ export class Hud {
       ctx.strokeStyle = "#ffe14a";
       ctx.stroke();
     }
-
-    this.drawTimer(state, w / 2, cy, timerSize, slot);
   }
 
   private drawTimer(
@@ -108,15 +133,21 @@ export class Hud {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
+    ctx.fillStyle = "#ffe14a";
+    if (state.overtimeIntro > 0) {
+      const line = Math.max(12, Math.round(timerSize * 0.72));
+      ctx.font = `${line}px "${LED_FONT}", sans-serif`;
+      ctx.fillText("OVER", cx, cy - line * 0.48);
+      ctx.fillText("TIME", cx, cy + line * 0.52);
+      return;
+    }
+
     ctx.fillStyle = TIMER_GHOST;
+    ctx.font = `${timerSize}px "${LED_FONT}", sans-serif`;
     this.drawTimerGlyphs(TIMER_TEMPLATE, start, cy, slot);
 
     const live = formatTime(state);
     ctx.fillStyle = "#ffe14a";
-    if (live === "OT") {
-      ctx.fillText("OT", cx, cy + 1);
-      return;
-    }
     this.drawTimerGlyphs(live, start, cy, slot, true);
   }
 
@@ -153,17 +184,19 @@ export class Hud {
   }
 }
 
-function scoreFill(state: GameState): string {
-  if (state.scores[0] === state.scores[1]) {
+function scoreFill(
+  leftScore: number,
+  rightScore: number,
+  leftPlayer: 0 | 1 | 2 | 3,
+  rightPlayer: 0 | 1 | 2 | 3,
+): string {
+  if (leftScore === rightScore) {
     return "#ffffff";
   }
-  return state.scores[0] > state.scores[1] ? PLAYER_CSS[0] : PLAYER_CSS[1];
+  return leftScore > rightScore ? PLAYER_CSS[leftPlayer]! : PLAYER_CSS[rightPlayer]!;
 }
 
 function formatTime(state: GameState): string {
-  if (state.overtime) {
-    return "OT";
-  }
   const t = Math.max(0, state.timeLeft);
   const m = Math.floor(t / 60);
   const s = Math.floor(t % 60);
