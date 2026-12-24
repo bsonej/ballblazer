@@ -1,3 +1,5 @@
+import type { GameState, PlayerId } from "../shared/types";
+
 const BASE = import.meta.env.BASE_URL;
 const CLIPS = {
   song: `${BASE}sounds/song-of-the-grid.mp3`,
@@ -7,44 +9,89 @@ const CLIPS = {
   overtime: `${BASE}sounds/overtime.mp3`,
 } as const;
 
-const SONG_VOLUME = 0.55;
+const SAMPLES = {
+  buzz: `${BASE}sounds/sfx/buzz.wav`,
+  bbloop: `${BASE}sounds/bbloop.wav`,
+  hat: `${BASE}sounds/sfx/hat.wav`,
+  bounce: `${BASE}sounds/sfx/bounce.wav`,
+  snap: `${BASE}sounds/sfx/snap.wav`,
+  wall: `${BASE}sounds/sfx/wall.wav`,
+  faceoff: `${BASE}sounds/sfx/faceoff.wav`,
+  capture: `${BASE}sounds/sfx/capture.wav`,
+  shot: `${BASE}sounds/sfx/shot.wav`,
+  steal: `${BASE}sounds/sfx/steal.wav`,
+  tone: `${BASE}sounds/sfx/tone.wav`,
+} as const;
+
+type SampleName = keyof typeof SAMPLES;
+
+const SONG_VOLUME = 0.22;
 const SONG_FADE_MS = 1400;
+const CLIP_VOLUME = 0.4;
+const SFX_MASTER = 1;
+const SFX_MAKEUP = 1.2;
+const HAT_STEP = 0.1;
+const LOOP_VOLUME = 1.6;
+const LOOP_HELD_VOLUME = 0.92;
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private buzz: OscillatorNode | null = null;
+  private buffers = new Map<SampleName, AudioBuffer>();
+  private buzzSrc: AudioBufferSourceNode | null = null;
   private buzzGain: GainNode | null = null;
-  private buzzFilter: BiquadFilterNode | null = null;
+  private loopSrc: AudioBufferSourceNode | null = null;
+  private loopGain: GainNode | null = null;
   private song: HTMLAudioElement | null = null;
+  private activeClips = new Set<HTMLAudioElement>();
   private unlocked = false;
   private holdMusic = false;
   private winningJingle = false;
   private fadeFrame = 0;
+  private rhythmOn = false;
+  private rhythmHeld = false;
+  private nextHatTime = 0;
+  private lastTickSecond = -1;
+  private nextDingAt = 0;
   muted = false;
 
   async unlock(): Promise<void> {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.22;
-      this.master.connect(this.ctx.destination);
+      this.master.gain.value = SFX_MASTER;
+      const compressor = this.ctx.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 3;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.18;
+      const makeup = this.ctx.createGain();
+      makeup.gain.value = SFX_MAKEUP;
+      this.master.connect(compressor);
+      compressor.connect(makeup);
+      makeup.connect(this.ctx.destination);
     }
     if (this.ctx.state !== "running") {
       await this.ctx.resume();
     }
     this.unlocked = true;
     this.ensureSong();
+    await this.loadSamples();
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.master) {
-      this.master.gain.value = muted ? 0 : 0.22;
+      this.master.gain.value = muted ? 0 : SFX_MASTER;
     }
     if (this.song) {
       this.song.muted = muted;
     }
+    if (muted) {
+      this.setBuzz(0);
+    }
+    this.updateLoopGain();
   }
 
   startMusic(force = false): void {
@@ -55,6 +102,8 @@ export class GameAudio {
       return;
     }
     this.holdMusic = false;
+    this.stopRhythm();
+    this.stopPrimaryClips();
     const song = this.ensureSong();
     song.muted = this.muted;
     if (song.paused) {
@@ -71,6 +120,8 @@ export class GameAudio {
     this.holdMusic = false;
     this.winningJingle = false;
     this.cancelFade();
+    this.stopMatchAudio();
+    this.stopPrimaryClips();
     if (!this.song) {
       return;
     }
@@ -78,98 +129,287 @@ export class GameAudio {
     this.song.volume = SONG_VOLUME;
   }
 
+  private stopPrimaryClips(): void {
+    for (const clip of this.activeClips) {
+      clip.pause();
+    }
+    this.activeClips.clear();
+  }
+
+  stopMatchAudio(): void {
+    this.stopRhythm();
+    this.setBuzz(0);
+  }
+
   gameStart(): void {
-    this.playClip(CLIPS.start, 0.9);
+    this.stopLoop();
+    this.playClip(CLIPS.start, CLIP_VOLUME);
+  }
+
+  updateMatch(state: GameState, localPlayer: PlayerId): void {
+    if (!this.unlocked || state.phase === "over") {
+      this.stopRhythm();
+      this.setBuzz(0);
+      return;
+    }
+    this.startRhythm();
+    this.rhythmHeld = state.ball.heldBy !== null;
+    if (this.primaryMusicPlaying()) {
+      this.stopLoop();
+    } else {
+      this.startLoop();
+      this.scheduleRhythm();
+    }
+    this.updateLoopGain();
+    this.updateCountdown(state);
+    this.updateHoldDing(state, localPlayer);
   }
 
   snap(): void {
-    this.sweep(980, 420, 0.045, "square", 0.09);
-    this.sweep(240, 160, 0.06, "square", 0.05);
+    if (!this.playSample("snap", 0.72)) {
+      this.tone(1180, 0.035, "square", 0.26);
+    }
   }
 
   capture(): void {
-    this.sweep(280, 640, 0.09, "square", 0.1);
-    this.sweep(640, 880, 0.08, "triangle", 0.07);
+    if (!this.playSample("capture", 0.82)) {
+      this.arp([392, 523, 659, 880], 0.028, 0.38);
+    }
   }
 
   shot(): void {
-    this.noise(0.09, 0.14, 1800);
-    this.sweep(220, 70, 0.16, "sawtooth", 0.12);
+    if (!this.playSample("shot", 0.9)) {
+      this.arp([980, 820, 680, 540, 420, 310, 230], 0.016, 0.58);
+    }
   }
 
   steal(): void {
-    this.noise(0.12, 0.16, 900);
-    this.sweep(160, 90, 0.14, "square", 0.11);
-    this.sweep(520, 180, 0.1, "sawtooth", 0.08);
+    if (!this.playSample("steal", 0.86)) {
+      this.arp([640, 480, 340, 220, 150], 0.022, 0.42);
+    }
   }
 
   bounce(): void {
-    this.sweep(260, 140, 0.07, "square", 0.07);
-    this.noise(0.04, 0.05, 700);
+    if (!this.playSample("bounce", 0.74)) {
+      this.tone(196, 0.05, "square", 0.5);
+    }
   }
 
   wall(): void {
-    this.sweep(180, 90, 0.1, "triangle", 0.08);
-    this.noise(0.06, 0.06, 500);
+    if (!this.playSample("wall", 0.7)) {
+      this.tone(988, 0.045, "square", 0.38);
+    }
   }
 
   faceoff(): void {
-    this.noise(0.18, 0.1, 1400);
-    this.sweep(140, 420, 0.2, "sawtooth", 0.08);
+    if (!this.playSample("faceoff", 0.78)) {
+      this.arp([180, 240, 320, 420, 540], 0.03, 0.34);
+    }
   }
 
   win(): void {
     if (this.winningJingle) {
       return;
     }
-    this.sweep(392, 392, 0.12, "square", 0.08);
-    this.later(0.12, () => this.sweep(523, 523, 0.12, "square", 0.08));
-    this.later(0.24, () => this.sweep(659, 784, 0.22, "square", 0.09));
+    this.tone(784, 0.12, "square", 0.3);
+    this.later(0.12, () => this.tone(988, 0.12, "square", 0.3));
+    this.later(0.24, () => this.sweep(1175, 1568, 0.28, "square", 0.34));
   }
 
   goal(winning: boolean): void {
+    this.stopLoop();
     if (!winning) {
-      this.playClip(CLIPS.goal1, 0.95);
+      this.playClip(CLIPS.goal2, CLIP_VOLUME);
       return;
     }
     this.winningJingle = true;
     this.holdMusic = true;
-    this.playClip(CLIPS.goal2, 0.95, () => {
+    this.playClip(CLIPS.goal1, CLIP_VOLUME, () => {
       this.holdMusic = false;
       this.startMusic();
     });
   }
 
   overtime(): void {
-    this.playClip(CLIPS.overtime, 0.95);
+    this.stopLoop();
+    this.playClip(CLIPS.overtime, CLIP_VOLUME);
   }
 
   setBuzz(amount: number): void {
     if (!this.ctx || !this.master) {
       return;
     }
-    if (amount <= 0.02) {
+    if (amount <= 0.02 || this.muted) {
       if (this.buzzGain) {
         this.buzzGain.gain.value = 0;
       }
       return;
     }
-    if (!this.buzz || !this.buzzGain || !this.buzzFilter) {
-      this.buzz = this.ctx.createOscillator();
-      this.buzz.type = "square";
-      this.buzzFilter = this.ctx.createBiquadFilter();
-      this.buzzFilter.type = "bandpass";
-      this.buzzFilter.frequency.value = 180;
-      this.buzzFilter.Q.value = 4;
-      this.buzzGain = this.ctx.createGain();
-      this.buzz.connect(this.buzzFilter);
-      this.buzzFilter.connect(this.buzzGain);
-      this.buzzGain.connect(this.master);
-      this.buzz.start();
+    const buffer = this.buffers.get("buzz");
+    if (!buffer) {
+      return;
     }
-    this.buzz.frequency.value = 62 + amount * 48;
-    this.buzzFilter.frequency.value = 140 + amount * 160;
-    this.buzzGain.gain.value = 0.012 + amount * 0.055;
+    if (!this.buzzSrc || !this.buzzGain) {
+      this.buzzSrc = this.ctx.createBufferSource();
+      this.buzzSrc.buffer = buffer;
+      this.buzzSrc.loop = true;
+      this.buzzGain = this.ctx.createGain();
+      this.buzzSrc.connect(this.buzzGain);
+      this.buzzGain.connect(this.master);
+      this.buzzSrc.start();
+    }
+    this.buzzSrc.playbackRate.value = 0.92 + amount * 0.28;
+    this.buzzGain.gain.value = 0.16 + amount * 0.5;
+  }
+
+  private async loadSamples(): Promise<void> {
+    if (!this.ctx || this.buffers.size === Object.keys(SAMPLES).length) {
+      return;
+    }
+    await Promise.all(
+      (Object.keys(SAMPLES) as SampleName[]).map(async (name) => {
+        try {
+          const response = await fetch(SAMPLES[name]);
+          const data = await response.arrayBuffer();
+          const buffer = await this.ctx!.decodeAudioData(data.slice(0));
+          this.buffers.set(name, buffer);
+        } catch {
+          // Keep synthesis fallbacks if a sample cannot be decoded.
+        }
+      }),
+    );
+  }
+
+  private playSample(name: SampleName, gain: number, rate = 1, when?: number): boolean {
+    const buffer = this.buffers.get(name);
+    if (!buffer || !this.ctx || !this.master || this.muted) {
+      return false;
+    }
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(this.master);
+    src.start(when ?? this.ctx.currentTime);
+    return true;
+  }
+
+  private startRhythm(): void {
+    if (!this.ctx || this.rhythmOn) {
+      return;
+    }
+    this.rhythmOn = true;
+    this.nextHatTime = this.ctx.currentTime + 0.04;
+  }
+
+  private stopRhythm(): void {
+    this.rhythmOn = false;
+    this.rhythmHeld = false;
+    this.lastTickSecond = -1;
+    this.nextDingAt = 0;
+    this.stopLoop();
+  }
+
+  private startLoop(): void {
+    const buffer = this.buffers.get("bbloop");
+    if (!buffer || !this.ctx || !this.master || this.loopSrc) {
+      return;
+    }
+    this.loopSrc = this.ctx.createBufferSource();
+    this.loopSrc.buffer = buffer;
+    this.loopSrc.loop = true;
+    this.loopGain = this.ctx.createGain();
+    this.loopSrc.connect(this.loopGain);
+    this.loopGain.connect(this.master);
+    this.updateLoopGain();
+    this.loopSrc.start();
+  }
+
+  private stopLoop(): void {
+    if (this.loopSrc) {
+      try {
+        this.loopSrc.stop();
+      } catch {
+        // Source may already have ended.
+      }
+      this.loopSrc.disconnect();
+      this.loopSrc = null;
+    }
+    if (this.loopGain) {
+      this.loopGain.disconnect();
+      this.loopGain = null;
+    }
+  }
+
+  private updateLoopGain(): void {
+    if (!this.loopGain) {
+      return;
+    }
+    if (this.muted || !this.rhythmOn) {
+      this.loopGain.gain.value = 0;
+      return;
+    }
+    this.loopGain.gain.value = this.rhythmHeld ? LOOP_HELD_VOLUME : LOOP_VOLUME;
+  }
+
+  private scheduleRhythm(): void {
+    if (!this.ctx || !this.rhythmOn || this.muted) {
+      return;
+    }
+    if (!this.loopSrc) {
+      this.startLoop();
+    }
+    if (this.loopSrc) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (this.nextHatTime < now) {
+      this.nextHatTime = now;
+    }
+    while (this.nextHatTime < now + 0.18) {
+      const gain = this.rhythmHeld ? 0.055 : 0.1;
+      if (!this.playSample("hat", gain, 1, this.nextHatTime)) {
+        this.pokeyNoise(0.028, gain, 7800, 2600, this.nextHatTime);
+      }
+      this.nextHatTime += HAT_STEP;
+    }
+  }
+
+  private updateCountdown(state: GameState): void {
+    const running = state.phase === "play" && state.overtimeIntro <= 0;
+    if (!running || state.timeLeft > 10) {
+      this.lastTickSecond = -1;
+      return;
+    }
+    const second = Math.ceil(state.timeLeft);
+    if (second === this.lastTickSecond || second <= 0 || second > 10) {
+      return;
+    }
+    this.lastTickSecond = second;
+    const rate = second % 2 === 0 ? 1 : 1.18;
+    if (!this.playSample("tone", 0.42, rate)) {
+      this.tone(second % 2 === 0 ? 880 : 1175, 0.05, "square", 0.28);
+    }
+  }
+
+  private updateHoldDing(state: GameState, localPlayer: PlayerId): void {
+    if (state.ball.heldBy !== localPlayer || state.phase !== "play") {
+      return;
+    }
+    const craft = state.crafts[localPlayer];
+    if (!craft || Math.hypot(craft.vx, craft.vz) < 6) {
+      return;
+    }
+    const now = this.ctx?.currentTime ?? 0;
+    if (now < this.nextDingAt) {
+      return;
+    }
+    this.nextDingAt = now + 0.42;
+    if (!this.playSample("tone", 0.28, 1.55)) {
+      this.tone(1568, 0.05, "triangle", 0.2);
+    }
   }
 
   private ensureSong(): HTMLAudioElement {
@@ -189,21 +429,27 @@ export class GameAudio {
     }
     const clip = new Audio(src);
     clip.volume = volume;
-    if (onEnded) {
-      let finished = false;
-      const finish = () => {
-        if (finished) {
-          return;
-        }
-        finished = true;
-        onEnded();
-      };
-      clip.addEventListener("ended", finish, { once: true });
-      clip.addEventListener("error", finish, { once: true });
-      void clip.play().catch(finish);
-      return;
+    this.activeClips.add(clip);
+    this.stopLoop();
+    let finished = false;
+    const finish = () => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      this.activeClips.delete(clip);
+      onEnded?.();
+    };
+    clip.addEventListener("ended", finish, { once: true });
+    clip.addEventListener("error", finish, { once: true });
+    void clip.play().catch(finish);
+  }
+
+  private primaryMusicPlaying(): boolean {
+    if (this.song && !this.song.paused) {
+      return true;
     }
-    void clip.play().catch(() => undefined);
+    return this.activeClips.size > 0;
   }
 
   private fadeSongTo(target: number): void {
@@ -234,22 +480,41 @@ export class GameAudio {
     window.setTimeout(fn, delay * 1000);
   }
 
+  private arp(freqs: number[], step: number, gain: number): void {
+    freqs.forEach((freq, index) => {
+      this.later(index * step, () => this.tone(freq, step * 1.15, "square", gain));
+    });
+  }
+
+  private tone(
+    freq: number,
+    dur: number,
+    type: OscillatorType,
+    gain: number,
+    when?: number,
+  ): void {
+    this.sweep(freq, freq, dur, type, gain, when);
+  }
+
   private sweep(
     from: number,
     to: number,
     dur: number,
     type: OscillatorType,
     gain: number,
+    when?: number,
   ): void {
     if (!this.ctx || !this.master || this.muted) {
       return;
     }
-    const now = this.ctx.currentTime;
+    const now = when ?? this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(from, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), now + dur);
+    if (from !== to) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), now + dur);
+    }
     g.gain.setValueAtTime(gain, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
@@ -258,22 +523,38 @@ export class GameAudio {
     osc.stop(now + dur);
   }
 
-  private noise(dur: number, gain: number, cutoff: number): void {
+  private pokeyNoise(
+    dur: number,
+    gain: number,
+    clockHz: number,
+    cutoff: number,
+    when?: number,
+  ): void {
     if (!this.ctx || !this.master || this.muted) {
       return;
     }
-    const now = this.ctx.currentTime;
-    const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const now = when ?? this.ctx.currentTime;
+    const length = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i += 1) {
-      data[i] = Math.random() * 2 - 1;
+    const hold = Math.max(1, Math.floor(this.ctx.sampleRate / clockHz));
+    let lfsr = 0x1ff;
+    let sample = 0;
+    for (let i = 0; i < length; i += 1) {
+      if (i % hold === 0) {
+        const bit = ((lfsr >> 0) ^ (lfsr >> 5)) & 1;
+        lfsr = (lfsr >> 1) | (bit << 8);
+        sample = (lfsr & 1) === 1 ? 1 : -1;
+      }
+      data[i] = sample;
     }
     const src = this.ctx.createBufferSource();
     const filter = this.ctx.createBiquadFilter();
     const g = this.ctx.createGain();
     src.buffer = buffer;
-    filter.type = "lowpass";
+    filter.type = "bandpass";
     filter.frequency.value = cutoff;
+    filter.Q.value = 0.9;
     g.gain.setValueAtTime(gain, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(filter);

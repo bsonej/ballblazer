@@ -92,6 +92,7 @@ function loop(now: number): void {
     renderer.render(state, split ? [0, 1] : [localPlayer], split);
     hud.draw(state, split, localPlayer);
     audio.setBuzz(buzzStrength(state, localPlayer));
+    audio.updateMatch(state, localPlayer);
     if (state.phase === "over") {
       showResult();
     }
@@ -153,6 +154,7 @@ function showMenu(): void {
   net.send({ type: "leave" });
   statusEl.textContent = "";
   setCupTitle();
+  audio.stopMatchAudio();
   audio.startMusic(true);
 }
 
@@ -218,6 +220,7 @@ function showResult(): void {
   else title.textContent = "Match over";
   score.textContent = state.scores.join("  —  ");
   result.classList.remove("hidden");
+  audio.stopMatchAudio();
   audio.startMusic();
   clearResultTimer();
   resultTimer = window.setTimeout(() => {

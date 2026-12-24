@@ -27,7 +27,7 @@ Open the local URL printed by Vite, usually [http://localhost:5173](http://local
 
 Online and solo play also support a gamepad. Touch controls appear on smaller screens. Press `M` to mute, `Esc` to return to the menu.
 
-Song of the Grid plays on the menu, Game Start plays when a match begins, Goal Jingle #1 plays for goals during the match, Goal Jingle #2 plays for the winning goal before the song fades back in, and the overtime clip plays once when a tied regulation match goes to overtime.
+Song of the Grid plays on the menu, Game Start plays when a match begins, Goal Jingle #2 plays for goals during the match, Goal Jingle #1 plays for the winning goal before the song fades back in, and the overtime clip plays once when a tied regulation match goes to overtime. The match background loop is `sounds/bbloop.m4a`. Other match effects such as the buzz, shot, capture, steal, bounce, wall hit, Rotosnap, and faceoff are taken from the Atari 7800 gameplay recording.
 
 ## Rules
 
