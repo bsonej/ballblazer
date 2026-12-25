@@ -214,9 +214,10 @@ function beginMatch(room: Room): void {
   room.state = createMatch(config);
   room.inputs = [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }];
   room.acks = [0, 0];
-  send(room.host, { type: "start", config, playerId: 0 });
+  const names = [room.host.name, room.guest?.name ?? "Orange"];
+  send(room.host, { type: "start", config, playerId: 0, names });
   if (room.guest) {
-    send(room.guest, { type: "start", config, playerId: 1 });
+    send(room.guest, { type: "start", config, playerId: 1, names });
   }
   room.timer = setInterval(() => tickRoom(room), TICK_DT * 1000);
 }

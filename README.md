@@ -15,8 +15,9 @@ Open the local URL printed by Vite, usually [http://localhost:5173](http://local
 
 - **Play vs Droid**: split-screen match against a computer Rotofoil
 - **Local 2 Player**: same machine, split screen
-- **Watch Droids**: attract-mode demo
-- **Quick Match / Create Room / Join Room**: online 1v1
+- **Play vs 3 Droids**: four-player match against computer Rotofoils
+- **Online Multiplayer**: Quick Match, Create Room, or Join Room for online 1v1
+- **Watch Droids / Watch 4 Droids**: attract-mode demos
 
 ## Controls
 

@@ -16,9 +16,11 @@ type Mode = "menu" | "local" | "online";
 const view = document.getElementById("view") as HTMLCanvasElement;
 const hudCanvas = document.getElementById("hud") as HTMLCanvasElement;
 const menu = document.getElementById("menu")!;
+const onlinePanel = document.getElementById("online")!;
 const lobby = document.getElementById("lobby")!;
 const result = document.getElementById("result")!;
 const statusEl = document.getElementById("status")!;
+const onlineStatusEl = document.getElementById("online-status")!;
 const touch = document.getElementById("touch")!;
 
 const renderer = new GridRenderer(view);
@@ -33,6 +35,7 @@ let localPlayer: PlayerId = 0;
 let split = true;
 let online = false;
 let host = false;
+let callsigns = ["Purple", "Orange"];
 let seq = 0;
 let last = performance.now();
 let acc = 0;
@@ -148,11 +151,12 @@ function showMenu(): void {
   online = false;
   state = null;
   menu.classList.remove("hidden");
+  onlinePanel.classList.add("hidden");
   lobby.classList.add("hidden");
   result.classList.add("hidden");
   touch.classList.add("hidden");
   net.send({ type: "leave" });
-  statusEl.textContent = "";
+  setStatus("");
   setCupTitle();
   audio.stopMatchAudio();
   audio.startMusic(true);
@@ -181,6 +185,7 @@ function startLocal(next: MatchConfig, useSplit: boolean): void {
   split = useSplit;
   localPlayer = 0;
   menu.classList.add("hidden");
+  onlinePanel.classList.add("hidden");
   result.classList.add("hidden");
   touch.classList.toggle("hidden", useSplit);
   clearResultTimer();
@@ -189,17 +194,19 @@ function startLocal(next: MatchConfig, useSplit: boolean): void {
   audio.gameStart();
 }
 
-function startOnline(next: MatchConfig, playerId: PlayerId): void {
+function startOnline(next: MatchConfig, playerId: PlayerId, names: string[] = callsigns): void {
   config = next;
   state = createMatch(next);
   mode = "online";
   online = true;
-  split = false;
+  split = true;
   localPlayer = playerId;
+  callsigns = names.length >= 2 ? names : callsigns;
   menu.classList.add("hidden");
+  onlinePanel.classList.add("hidden");
   lobby.classList.add("hidden");
   result.classList.add("hidden");
-  touch.classList.remove("hidden");
+  touch.classList.add("hidden");
   clearResultTimer();
   setCupTitle();
   audio.stopMusic();
@@ -239,6 +246,19 @@ function droidLevel(): number {
 
 function callsign(): string {
   return (document.getElementById("name") as HTMLInputElement).value;
+}
+
+function setStatus(text: string): void {
+  statusEl.textContent = text;
+  onlineStatusEl.textContent = text;
+}
+
+function showOnline(): void {
+  menu.classList.add("hidden");
+  onlinePanel.classList.remove("hidden");
+  lobby.classList.add("hidden");
+  result.classList.add("hidden");
+  setStatus("");
 }
 
 document.getElementById("btn-droid")!.addEventListener("click", async () => {
@@ -301,11 +321,20 @@ document.getElementById("btn-demo4")!.addEventListener("click", async () => {
   );
 });
 
+document.getElementById("btn-online")!.addEventListener("click", async () => {
+  await unlockAudio();
+  showOnline();
+});
+
+document.getElementById("btn-online-back")!.addEventListener("click", () => {
+  showMenu();
+});
+
 document.getElementById("btn-quick")!.addEventListener("click", async () => {
   await unlockAudio();
   await ensureNet();
   net.send({ type: "quick", name: callsign(), minutes: minutes() });
-  statusEl.textContent = "Searching the ethercast for an opponent...";
+  setStatus("Searching the ethercast for an opponent...");
 });
 
 document.getElementById("btn-create")!.addEventListener("click", async () => {
@@ -362,9 +391,11 @@ async function ensureNet(): Promise<void> {
       host = msg.host;
       localPlayer = msg.playerId;
       menu.classList.add("hidden");
+      onlinePanel.classList.add("hidden");
       lobby.classList.remove("hidden");
       (document.getElementById("lobby-title") as HTMLElement).textContent = `Room ${msg.room}`;
     } else if (msg.type === "lobby") {
+      callsigns = msg.players.length >= 2 ? msg.players : [msg.players[0] ?? callsign(), "Orange"];
       (document.getElementById("lobby-players") as HTMLElement).textContent =
         msg.players.join("  vs  ") +
         (msg.players.length < 2
@@ -374,31 +405,31 @@ async function ensureNet(): Promise<void> {
             : "  · waiting for host to start");
       document.getElementById("btn-start")!.classList.toggle("hidden", !msg.host || msg.players.length < 2);
     } else if (msg.type === "queued") {
-      statusEl.textContent = "Waiting in the quick-match queue...";
+      setStatus("Waiting in the quick-match queue...");
     } else if (msg.type === "start") {
-      startOnline(msg.config, msg.playerId);
+      startOnline(msg.config, msg.playerId, msg.names);
     } else if (msg.type === "state") {
       if (state) {
         handleEvents(msg.state);
       }
       state = msg.state;
     } else if (msg.type === "error") {
-      statusEl.textContent = msg.message;
+      setStatus(msg.message);
     } else if (msg.type === "opponentLeft") {
-      statusEl.textContent = "Opponent left the Grid.";
+      setStatus("Opponent left the Grid.");
       showMenu();
     }
   };
   net.onClose = () => {
     if (mode === "online") {
-      statusEl.textContent = "Lost connection to the Grid.";
+      setStatus("Lost connection to the Grid.");
       showMenu();
     }
   };
   try {
     await net.connect();
   } catch (error) {
-    statusEl.textContent = error instanceof Error ? error.message : "Network error";
+    setStatus(error instanceof Error ? error.message : "Network error");
     throw error;
   }
 }

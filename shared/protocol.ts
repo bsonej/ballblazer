@@ -13,7 +13,7 @@ export type ServerMessage =
   | { type: "welcome"; playerId: PlayerId; room: string; host: boolean }
   | { type: "lobby"; room: string; players: string[]; minutes: number; host: boolean }
   | { type: "queued" }
-  | { type: "start"; config: MatchConfig; playerId: PlayerId }
+  | { type: "start"; config: MatchConfig; playerId: PlayerId; names: string[] }
   | { type: "state"; state: GameState; ack: number }
   | { type: "error"; message: string }
   | { type: "opponentLeft" };

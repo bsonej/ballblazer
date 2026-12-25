@@ -33,6 +33,9 @@ const SFX_MAKEUP = 1.2;
 const HAT_STEP = 0.1;
 const LOOP_VOLUME = 1.6;
 const LOOP_HELD_VOLUME = 0.92;
+const BOUNCE_GAIN = 0.07;
+const BOUNCE_RATE = 0.72;
+const BOUNCE_LOWPASS_HZ = 2100;
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
@@ -190,8 +193,8 @@ export class GameAudio {
   }
 
   bounce(): void {
-    if (!this.playSample("bounce", 0.74)) {
-      this.tone(196, 0.05, "square", 0.5);
+    if (!this.playSample("bounce", BOUNCE_GAIN, BOUNCE_RATE, undefined, BOUNCE_LOWPASS_HZ)) {
+      this.tone(160, 0.05, "square", 0.055);
     }
   }
 
@@ -280,7 +283,13 @@ export class GameAudio {
     );
   }
 
-  private playSample(name: SampleName, gain: number, rate = 1, when?: number): boolean {
+  private playSample(
+    name: SampleName,
+    gain: number,
+    rate = 1,
+    when?: number,
+    lowpassHz?: number,
+  ): boolean {
     const buffer = this.buffers.get(name);
     if (!buffer || !this.ctx || !this.master || this.muted) {
       return false;
@@ -290,7 +299,16 @@ export class GameAudio {
     src.buffer = buffer;
     src.playbackRate.value = rate;
     g.gain.value = gain;
-    src.connect(g);
+    if (lowpassHz) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = lowpassHz;
+      filter.Q.value = 0.7;
+      src.connect(filter);
+      filter.connect(g);
+    } else {
+      src.connect(g);
+    }
     g.connect(this.master);
     src.start(when ?? this.ctx.currentTime);
     return true;

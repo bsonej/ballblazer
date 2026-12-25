@@ -121,8 +121,8 @@ export class GridRenderer {
       const viewW = Math.floor(width / 2);
       const viewH = Math.floor((height - hud) / 2);
       const slots: Array<{ player: PlayerId; x: number; y: number }> = [
-        { player: 0, x: 0, y: viewH },
-        { player: 1, x: viewW, y: viewH },
+        { player: 0, x: 0, y: viewH + hud },
+        { player: 1, x: viewW, y: viewH + hud },
         { player: 2, x: 0, y: 0 },
         { player: 3, x: viewW, y: 0 },
       ];

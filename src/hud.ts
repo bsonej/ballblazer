@@ -48,14 +48,35 @@ export class Hud {
     }
 
     const barH = hudBarHeight(h, state.playerCount);
-    const barY = split && state.playerCount === 2 ? Math.floor((h - barH) / 2) : 16;
+    const barY = split ? Math.floor((h - barH) / 2) : 16;
     ctx.fillStyle = split ? "#05070c" : "rgba(5,7,12,0.72)";
     ctx.fillRect(0, barY, w, barH);
 
     this.drawScore(state, barY, barH, w);
+    if (split && state.playerCount === 4) {
+      this.drawLocalFourBorders(w, h, barH);
+    }
 
     if (message) {
       this.banner(message, w, h, split);
+    }
+  }
+
+  private drawLocalFourBorders(w: number, h: number, barH: number): void {
+    const ctx = this.ctx;
+    const viewW = Math.floor(w / 2);
+    const viewH = Math.floor((h - barH) / 2);
+    const bottom = viewH + barH;
+    const slots: Array<{ player: 0 | 1 | 2 | 3; x: number; y: number; width: number; height: number }> = [
+      { player: 0, x: 0, y: 0, width: viewW, height: viewH },
+      { player: 1, x: viewW, y: 0, width: w - viewW, height: viewH },
+      { player: 2, x: 0, y: bottom, width: viewW, height: h - bottom },
+      { player: 3, x: viewW, y: bottom, width: w - viewW, height: h - bottom },
+    ];
+    ctx.lineWidth = 2;
+    for (const slot of slots) {
+      ctx.strokeStyle = PLAYER_CSS[slot.player]!;
+      ctx.strokeRect(slot.x + 1, slot.y + 1, slot.width - 2, slot.height - 2);
     }
   }
 

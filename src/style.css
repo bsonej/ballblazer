@@ -137,8 +137,20 @@ select {
 
 .actions {
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 14px;
+}
+
+#online .join-row,
+#online-back,
+#btn-online-back {
+  margin-top: 8px;
+}
+
+#btn-online-back,
+#btn-lobby-leave {
+  width: 100%;
 }
 
 button {
