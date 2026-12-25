@@ -4,7 +4,7 @@ A browser recreation of the 1985 first-person Grid sport, with cleaner modern gr
 
 This is an unofficial fan project and is not affiliated with Lucasfilm, Atari, or Epyx.
 
-Current version: **Beta 0.19** (beta version 1, update 9).
+Current version: **Beta 0.20** (beta version 1, update 10).
 
 ## Play
 
@@ -28,7 +28,7 @@ Open the local URL printed by Vite, usually [http://localhost:5173](http://local
 | Move | WASD | Arrow keys |
 | Fire / steal | Space | Enter |
 
-Online and solo play also support a gamepad. Touch controls appear on smaller screens. Press `M` to mute, `Esc` to return to the menu.
+Online and vs Droid also accept arrow keys, the first connected gamepad, and touch controls on smaller screens. Press `M` to mute, `Esc` to return to the menu.
 
 Song of the Grid plays on the menu, Game Start plays when a match begins, Goal Jingle #2 plays for goals during the match, Goal Jingle #1 plays for the winning goal before the song fades back in, and the overtime clip plays once when a tied regulation match goes to overtime. The match background loop is `sounds/bbloop.m4a`. Other match effects such as the buzz, shot, capture, steal, bounce, wall hit, Rotosnap, and faceoff are taken from the Atari 7800 gameplay recording.
 

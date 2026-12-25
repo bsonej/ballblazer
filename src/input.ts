@@ -6,20 +6,29 @@ const touch: ControlInput = { ...EMPTY_INPUT };
 
 export function bindInput(): void {
   window.addEventListener("keydown", (event) => {
-    keys.add(event.code);
-    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) {
+    rememberKey(event, true);
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code) || event.key.startsWith("Arrow")) {
       event.preventDefault();
     }
   });
   window.addEventListener("keyup", (event) => {
-    keys.delete(event.code);
+    rememberKey(event, false);
+  });
+  window.addEventListener("blur", clearKeys);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearKeys();
+    }
   });
   bindTouch();
 }
 
 export function readLocalInput(player: PlayerId, scheme: "split" | "solo"): ControlInput {
+  if (scheme === "solo") {
+    return merge(merge(merge(keyboardPurple(), keyboardOrange()), touch), readAnyGamepad());
+  }
   const pad = readGamepad(player);
-  if (scheme === "solo" || player === 0) {
+  if (player === 0) {
     return merge(merge(keyboardPurple(), touch), pad);
   }
   if (player === 1) {
@@ -28,29 +37,75 @@ export function readLocalInput(player: PlayerId, scheme: "split" | "solo"): Cont
   return pad;
 }
 
+function rememberKey(event: KeyboardEvent, down: boolean): void {
+  for (const token of keyTokens(event)) {
+    if (down) {
+      keys.add(token);
+    } else {
+      keys.delete(token);
+    }
+  }
+}
+
+function keyTokens(event: KeyboardEvent): string[] {
+  const tokens = new Set<string>();
+  if (event.code) {
+    tokens.add(event.code);
+  }
+  if (event.key) {
+    tokens.add(event.key);
+    if (event.key.length === 1) {
+      tokens.add(event.key.toLowerCase());
+      tokens.add(event.key.toUpperCase());
+    }
+  }
+  return [...tokens];
+}
+
+function clearKeys(): void {
+  keys.clear();
+}
+
+function held(...tokens: string[]): boolean {
+  return tokens.some((token) => keys.has(token));
+}
+
 function keyboardPurple(): ControlInput {
   return {
-    forward: keys.has("KeyW"),
-    back: keys.has("KeyS"),
-    left: keys.has("KeyA"),
-    right: keys.has("KeyD"),
-    fire: keys.has("Space"),
+    forward: held("KeyW", "w", "W"),
+    back: held("KeyS", "s", "S"),
+    left: held("KeyA", "a", "A"),
+    right: held("KeyD", "d", "D"),
+    fire: held("Space", " "),
   };
 }
 
 function keyboardOrange(): ControlInput {
   return {
-    forward: keys.has("ArrowUp"),
-    back: keys.has("ArrowDown"),
-    left: keys.has("ArrowLeft"),
-    right: keys.has("ArrowRight"),
-    fire: keys.has("Enter") || keys.has("NumpadEnter") || keys.has("ShiftRight"),
+    forward: held("ArrowUp"),
+    back: held("ArrowDown"),
+    left: held("ArrowLeft"),
+    right: held("ArrowRight"),
+    fire: held("Enter", "NumpadEnter", "ShiftRight"),
   };
 }
 
 function readGamepad(player: PlayerId): ControlInput {
   const pads = navigator.getGamepads?.() ?? [];
-  const pad = pads[player];
+  return readPad(pads[player] ?? null);
+}
+
+function readAnyGamepad(): ControlInput {
+  const pads = navigator.getGamepads?.() ?? [];
+  for (const pad of pads) {
+    if (pad) {
+      return readPad(pad);
+    }
+  }
+  return { ...EMPTY_INPUT };
+}
+
+function readPad(pad: Gamepad | null): ControlInput {
   if (!pad) {
     return { ...EMPTY_INPUT };
   }

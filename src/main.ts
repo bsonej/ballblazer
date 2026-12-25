@@ -85,7 +85,7 @@ function loop(now: number): void {
       }
     }
     renderer.render(attract, [0, 1], true);
-    hud.draw(attract, true, 0);
+    hud.draw(attract, true, 0, "", false);
   } else if (state && config) {
     if (!online) {
       while (acc >= TICK_DT) {
@@ -114,12 +114,14 @@ function localInputs(): typeof EMPTY_INPUT[] {
   if (!config || !state) {
     return [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }];
   }
+  const humans = config.controllers.filter((kind) => kind === "human").length;
+  const scheme = humans === 1 ? "solo" : split ? "split" : "solo";
   return config.controllers.map((kind, index) => {
     const id = index as PlayerId;
     if (kind === "droid") {
       return droidInput(state!, id, config!.droidLevels[index] ?? 5);
     }
-    return readLocalInput(id, split && id > 0 ? "split" : split ? "split" : "solo");
+    return readLocalInput(id, scheme);
   });
 }
 
@@ -193,9 +195,10 @@ function startLocal(next: MatchConfig, useSplit: boolean): void {
   menu.classList.add("hidden");
   onlinePanel.classList.add("hidden");
   result.classList.add("hidden");
-  touch.classList.toggle("hidden", useSplit);
+  touch.classList.toggle("hidden", humanCount(next) !== 1);
   clearResultTimer();
   setCupTitle();
+  blurActiveControl();
   audio.stopMusic();
   audio.gameStart();
 }
@@ -212,9 +215,10 @@ function startOnline(next: MatchConfig, playerId: PlayerId, names: string[] = ca
   onlinePanel.classList.add("hidden");
   lobby.classList.add("hidden");
   result.classList.add("hidden");
-  touch.classList.add("hidden");
+  touch.classList.remove("hidden");
   clearResultTimer();
   setCupTitle();
+  blurActiveControl();
   audio.stopMusic();
   audio.gameStart();
 }
@@ -248,6 +252,17 @@ function minutes(): number {
 
 function droidLevel(): number {
   return Number((document.getElementById("droid") as HTMLSelectElement).value);
+}
+
+function humanCount(next: MatchConfig): number {
+  return next.controllers.filter((kind) => kind === "human").length;
+}
+
+function blurActiveControl(): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement) {
+    active.blur();
+  }
 }
 
 function callsign(): string {

@@ -38,7 +38,13 @@ export class Hud {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  draw(state: GameState | null, split: boolean, _localPlayer?: number, message = ""): void {
+  draw(
+    state: GameState | null,
+    split: boolean,
+    _localPlayer?: number,
+    message = "",
+    viewArrows = split,
+  ): void {
     const ctx = this.ctx;
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -53,6 +59,9 @@ export class Hud {
     ctx.fillRect(0, barY, w, barH);
 
     this.drawScore(state, barY, barH, w);
+    if (viewArrows) {
+      this.drawViewArrows(state, barY, barH, w);
+    }
     if (split && state.playerCount === 4) {
       this.drawLocalFourBorders(w, h, barH);
     }
@@ -60,6 +69,56 @@ export class Hud {
     if (message) {
       this.banner(message, w, h, split);
     }
+  }
+
+  private drawViewArrows(state: GameState, barY: number, barH: number, w: number): void {
+    const cy = barY + barH / 2;
+    const inset = Math.max(18, Math.round(w * 0.018));
+    const size = Math.max(16, Math.round(barH * (state.playerCount > 2 ? 0.24 : 0.46)));
+    if (state.playerCount === 4) {
+      const lift = Math.max(16, Math.round(barH * 0.24));
+      this.drawArrow(inset, cy - lift, "up", PLAYER_CSS[0]!, size);
+      this.drawArrow(inset, cy + lift, "down", PLAYER_CSS[2]!, size);
+      this.drawArrow(w - inset, cy - lift, "up", PLAYER_CSS[1]!, size);
+      this.drawArrow(w - inset, cy + lift, "down", PLAYER_CSS[3]!, size);
+      return;
+    }
+    this.drawArrow(inset, cy, "up", PLAYER_CSS[0]!, size);
+    this.drawArrow(w - inset, cy, "down", PLAYER_CSS[1]!, size);
+  }
+
+  private drawArrow(
+    cx: number,
+    cy: number,
+    dir: "up" | "down",
+    color: string,
+    size: number,
+  ): void {
+    const ctx = this.ctx;
+    const head = size * 0.62;
+    const shaft = size * 0.22;
+    const tip = dir === "up" ? cy - size * 0.52 : cy + size * 0.52;
+    const base = dir === "up" ? tip + head : tip - head;
+    const tail = dir === "up" ? cy + size * 0.48 : cy - size * 0.48;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx, tip);
+    ctx.lineTo(cx + head * 0.72, base);
+    ctx.lineTo(cx + shaft, base);
+    ctx.lineTo(cx + shaft, tail);
+    ctx.lineTo(cx - shaft, tail);
+    ctx.lineTo(cx - shaft, base);
+    ctx.lineTo(cx - head * 0.72, base);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ffe14a";
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawLocalFourBorders(w: number, h: number, barH: number): void {
