@@ -1,0 +1,12 @@
+---
+description: Ask whether a git push is prod, beta, or update, then bump the game version
+alwaysApply: true
+---
+
+# Version bump on git push
+
+When the user asks to push to git, do not push until they say whether the release is **prod**, **beta**, or **update**. Then apply the version in `src/version.ts` before committing and pushing.
+
+Current version: **Beta 0.19** = beta version 1, update 9.
+
+Keep the title screen, README, and `GAME_VERSION` in sync with `src/version.ts`.

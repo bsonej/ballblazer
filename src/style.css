@@ -104,6 +104,14 @@ h1.logo img {
   margin: 0;
 }
 
+.version {
+  margin: 8px 0 0;
+  color: #9eb0c7;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
 .card {
   width: min(520px, calc(100vw - 32px));
   padding: 22px;

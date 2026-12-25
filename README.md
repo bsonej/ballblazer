@@ -4,6 +4,8 @@ A browser recreation of the 1985 first-person Grid sport, with cleaner modern gr
 
 This is an unofficial fan project and is not affiliated with Lucasfilm, Atari, or Epyx.
 
+Current version: **Beta 0.19** (beta version 1, update 9).
+
 ## Play
 
 ```bash

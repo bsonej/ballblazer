@@ -10,6 +10,7 @@ import { Hud } from "./hud";
 import { bindInput, readLocalInput } from "./input";
 import { NetClient } from "./net";
 import { GridRenderer } from "./renderer";
+import { GAME_VERSION } from "./version";
 
 type Mode = "menu" | "local" | "online";
 
@@ -46,6 +47,11 @@ let attract: GameState | null = createMatch({
   controllers: ["droid", "droid"],
   droidLevels: [6, 6],
 });
+
+const versionEl = document.getElementById("game-version");
+if (versionEl) {
+  versionEl.textContent = GAME_VERSION;
+}
 
 bindInput();
 showMenu();
