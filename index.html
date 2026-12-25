@@ -12,8 +12,8 @@
       href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-C4cVtIFu.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DHGqfHpk.css">
+    <script type="module" crossorigin src="./assets/index-psm_ONWS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DCAUHlUC.css">
   </head>
   <body>
     <div id="app">
@@ -60,20 +60,31 @@
             <button id="btn-droid">Play vs Droid</button>
             <button id="btn-local">Local 2 Player</button>
             <button id="btn-four">Play vs 3 Droids</button>
+            <button id="btn-online">Online Multiplayer</button>
             <button id="btn-demo">Watch Droids</button>
             <button id="btn-demo4">Watch 4 Droids</button>
-            <button id="btn-quick">Quick Match</button>
-            <button id="btn-create">Create Room</button>
-            <div class="join-row">
-              <input id="room" maxlength="4" placeholder="CODE" />
-              <button id="btn-join">Join Room</button>
-            </div>
           </div>
           <p id="status" class="status"></p>
           <p class="help">
             Purple: WASD + Space &nbsp;·&nbsp; Orange: Arrows + Enter<br />
             Online and vs Droid use WASD or a gamepad. Fire shoots or steals the Plasmorb.
           </p>
+        </div>
+      </div>
+      <div id="online" class="panel hidden">
+        <div class="card">
+          <div class="eyebrow">Ethercast</div>
+          <h2>Online Multiplayer</h2>
+          <div class="actions">
+            <button id="btn-quick">Quick Match</button>
+            <button id="btn-create">Create Room</button>
+          </div>
+          <div class="join-row">
+            <input id="room" maxlength="4" placeholder="CODE" />
+            <button id="btn-join">Join Room</button>
+          </div>
+          <p id="online-status" class="status"></p>
+          <button id="btn-online-back">Back</button>
         </div>
       </div>
       <div id="lobby" class="panel hidden">
