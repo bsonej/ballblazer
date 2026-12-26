@@ -46,7 +46,10 @@ export class GameAudio {
   private loopSrc: AudioBufferSourceNode | null = null;
   private loopGain: GainNode | null = null;
   private song: HTMLAudioElement | null = null;
+  private clipBuffers = new Map<string, AudioBuffer>();
   private activeClips = new Set<HTMLAudioElement>();
+  private activeClipSources = new Set<AudioBufferSourceNode>();
+  private clipTimers = new Set<number>();
   private unlocked = false;
   private holdMusic = false;
   private winningJingle = false;
@@ -74,9 +77,7 @@ export class GameAudio {
       compressor.connect(makeup);
       makeup.connect(this.ctx.destination);
     }
-    if (this.ctx.state !== "running") {
-      await this.ctx.resume();
-    }
+    await this.resumeContext();
     this.unlocked = true;
     this.ensureSong();
     await this.loadSamples();
@@ -132,10 +133,24 @@ export class GameAudio {
   }
 
   private stopPrimaryClips(): void {
+    for (const timer of this.clipTimers) {
+      window.clearTimeout(timer);
+    }
+    this.clipTimers.clear();
     for (const clip of this.activeClips) {
       clip.pause();
     }
     this.activeClips.clear();
+    for (const node of this.activeClipSources) {
+      node.onended = null;
+      try {
+        node.stop();
+      } catch {
+        // Source may already have ended.
+      }
+      node.disconnect();
+    }
+    this.activeClipSources.clear();
   }
 
   stopMatchAudio(): void {
@@ -154,6 +169,8 @@ export class GameAudio {
       this.setBuzz(0);
       return;
     }
+    void this.resumeContext();
+    this.pruneClips();
     this.startRhythm();
     this.rhythmHeld = state.ball.heldBy !== null;
     if (this.primaryMusicPlaying()) {
@@ -264,21 +281,35 @@ export class GameAudio {
   }
 
   private async loadSamples(): Promise<void> {
-    if (!this.ctx || this.buffers.size === Object.keys(SAMPLES).length) {
+    if (!this.ctx) {
       return;
     }
-    await Promise.all(
-      (Object.keys(SAMPLES) as SampleName[]).map(async (name) => {
+    const sampleLoads =
+      this.buffers.size === Object.keys(SAMPLES).length
+        ? []
+        : (Object.keys(SAMPLES) as SampleName[]).map(async (name) => {
+            try {
+              const response = await fetch(SAMPLES[name]);
+              const data = await response.arrayBuffer();
+              const buffer = await this.ctx!.decodeAudioData(data.slice(0));
+              this.buffers.set(name, buffer);
+            } catch {
+              // Keep synthesis fallbacks if a sample cannot be decoded.
+            }
+          });
+    const clipLoads = Object.values(CLIPS)
+      .filter((src) => src !== CLIPS.song && !this.clipBuffers.has(src))
+      .map(async (src) => {
         try {
-          const response = await fetch(SAMPLES[name]);
+          const response = await fetch(src);
           const data = await response.arrayBuffer();
           const buffer = await this.ctx!.decodeAudioData(data.slice(0));
-          this.buffers.set(name, buffer);
+          this.clipBuffers.set(src, buffer);
         } catch {
-          // Keep synthesis fallbacks if a sample cannot be decoded.
+          // Fall back to HTML audio clips if a jingle cannot be decoded.
         }
-      }),
-    );
+      });
+    await Promise.all([...sampleLoads, ...clipLoads]);
   }
 
   private playSample(
@@ -292,13 +323,15 @@ export class GameAudio {
     if (!buffer || !this.ctx || !this.master || this.muted) {
       return false;
     }
+    void this.resumeContext();
     const src = this.ctx.createBufferSource();
     const g = this.ctx.createGain();
     src.buffer = buffer;
     src.playbackRate.value = rate;
     g.gain.value = gain;
+    let filter: BiquadFilterNode | null = null;
     if (lowpassHz) {
-      const filter = this.ctx.createBiquadFilter();
+      filter = this.ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.value = lowpassHz;
       filter.Q.value = 0.7;
@@ -308,7 +341,16 @@ export class GameAudio {
       src.connect(g);
     }
     g.connect(this.master);
-    src.start(when ?? this.ctx.currentTime);
+    src.onended = () => {
+      src.disconnect();
+      filter?.disconnect();
+      g.disconnect();
+    };
+    try {
+      src.start(when ?? this.ctx.currentTime);
+    } catch {
+      return false;
+    }
     return true;
   }
 
@@ -339,22 +381,37 @@ export class GameAudio {
     this.loopSrc.connect(this.loopGain);
     this.loopGain.connect(this.master);
     this.updateLoopGain();
-    this.loopSrc.start();
+    const src = this.loopSrc;
+    src.onended = () => {
+      if (this.loopSrc === src) {
+        this.loopSrc = null;
+      }
+    };
+    try {
+      src.start();
+    } catch {
+      this.loopSrc = null;
+      this.loopGain.disconnect();
+      this.loopGain = null;
+    }
   }
 
   private stopLoop(): void {
-    if (this.loopSrc) {
+    const src = this.loopSrc;
+    const gain = this.loopGain;
+    this.loopSrc = null;
+    this.loopGain = null;
+    if (src) {
+      src.onended = null;
       try {
-        this.loopSrc.stop();
+        src.stop();
       } catch {
         // Source may already have ended.
       }
-      this.loopSrc.disconnect();
-      this.loopSrc = null;
+      src.disconnect();
     }
-    if (this.loopGain) {
-      this.loopGain.disconnect();
-      this.loopGain = null;
+    if (gain) {
+      gain.disconnect();
     }
   }
 
@@ -424,10 +481,45 @@ export class GameAudio {
       onEnded?.();
       return;
     }
+    this.stopLoop();
+    const buffer = this.clipBuffers.get(src);
+    if (buffer && this.ctx && this.master) {
+      void this.resumeContext();
+      const node = this.ctx.createBufferSource();
+      const gain = this.ctx.createGain();
+      node.buffer = buffer;
+      gain.gain.value = volume;
+      node.connect(gain);
+      gain.connect(this.master);
+      this.activeClipSources.add(node);
+      let finished = false;
+      const finish = () => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        this.activeClipSources.delete(node);
+        try {
+          node.disconnect();
+          gain.disconnect();
+        } catch {
+          // Node may already be disconnected.
+        }
+        onEnded?.();
+      };
+      node.onended = finish;
+      try {
+        node.start();
+      } catch {
+        finish();
+        return;
+      }
+      this.armClipTimer(finish, buffer.duration * 1000 + 400);
+      return;
+    }
     const clip = new Audio(src);
     clip.volume = volume;
     this.activeClips.add(clip);
-    this.stopLoop();
     let finished = false;
     const finish = () => {
       if (finished) {
@@ -439,14 +531,59 @@ export class GameAudio {
     };
     clip.addEventListener("ended", finish, { once: true });
     clip.addEventListener("error", finish, { once: true });
+    const armTimeout = () => {
+      const durationMs =
+        Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 + 400 : 8000;
+      this.armClipTimer(finish, durationMs);
+    };
+    if (clip.readyState >= 1) {
+      armTimeout();
+    } else {
+      clip.addEventListener("loadedmetadata", armTimeout, { once: true });
+      this.armClipTimer(armTimeout, 1500);
+    }
     void clip.play().catch(finish);
+  }
+
+  private armClipTimer(fn: () => void, delayMs: number): void {
+    const timer = window.setTimeout(() => {
+      this.clipTimers.delete(timer);
+      fn();
+    }, delayMs);
+    this.clipTimers.add(timer);
+  }
+
+  private pruneClips(): void {
+    for (const clip of [...this.activeClips]) {
+      if (clip.ended || clip.error || (clip.paused && clip.currentTime > 0)) {
+        this.activeClips.delete(clip);
+      }
+    }
   }
 
   private primaryMusicPlaying(): boolean {
     if (this.song && !this.song.paused) {
       return true;
     }
-    return this.activeClips.size > 0;
+    if (this.activeClipSources.size > 0) {
+      return true;
+    }
+    for (const clip of this.activeClips) {
+      if (!clip.paused && !clip.ended) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private async resumeContext(): Promise<void> {
+    if (this.ctx && this.ctx.state !== "running") {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // The next gesture or match tick can try again.
+      }
+    }
   }
 
   private fadeSongTo(target: number): void {

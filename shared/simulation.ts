@@ -20,6 +20,7 @@ import {
   HOLD_DISTANCE,
   HORIZON_DISTANCE,
   MAX_COMBINED_SCORE,
+  SCORE_CLOSE,
   OVERTIME_INTRO_TIME,
   OVERTIME_SECONDS,
   PULLFIELD,
@@ -669,10 +670,11 @@ function scoreGoal(state: GameState, scorer: PlayerId, goalIndex: PlayerId): voi
   const distance = goal.axis === "x"
     ? Math.abs(craft.x - goal.x)
     : Math.abs(craft.z - goal.z);
-  const shot = state.lastShotBy === scorer && state.ball.heldBy !== scorer;
   let points = 1;
-  if (shot) {
-    points = distance >= HORIZON_DISTANCE ? 3 : 2;
+  if (distance >= HORIZON_DISTANCE) {
+    points = 3;
+  } else if (distance >= SCORE_CLOSE) {
+    points = 2;
   }
 
   applyScore(state, scorer, points);

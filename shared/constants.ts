@@ -11,6 +11,7 @@ export const HALF_WIDTH = FIELD_WIDTH / 2;
 
 export const PLANET_RADIUS = 1600;
 export const HORIZON_DISTANCE = 190;
+export const SCORE_CLOSE = 22;
 
 export const CRAFT_RADIUS = 1.25;
 export const CRAFT_HEIGHT = 2;

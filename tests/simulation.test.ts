@@ -71,8 +71,9 @@ function shotGoal(distance: number): number {
   return match.scores[0] ?? 0;
 }
 
-assert(shotGoal(16) === 2, "a close shot scores 2");
-assert(shotGoal(120) === 2, "a shot with the goals still visible scores 2");
+assert(shotGoal(16) === 1, "a close-in shot scores 1");
+assert(shotGoal(50) === 2, "a shot with the goals still visible scores 2");
+assert(shotGoal(120) === 2, "a longer visible shot scores 2");
 assert(shotGoal(210) === 3, "an over-the-horizon shot scores 3");
 
 state = createMatch({
