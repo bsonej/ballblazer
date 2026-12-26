@@ -45,8 +45,35 @@ for (let i = 0; i < 90 && (state.scores[0] ?? 0) < 1; i += 1) {
     { ...EMPTY_INPUT },
   ]);
 }
-assert((state.scores[0] ?? 0) >= 1, "carrying the ball through the goal scores");
+assert((state.scores[0] ?? 0) === 1, "carrying the ball through the goal scores 1");
 assert(String(state.phase) === "goal", "a score enters the celebration phase");
+
+function shotGoal(distance: number): number {
+  const match = createMatch({
+    minutes: 1,
+    controllers: ["human", "human"],
+    droidLevels: [1, 1],
+  });
+  match.phase = "play";
+  const goal = match.goals[1]!;
+  goal.dir = 0;
+  match.crafts[0]!.x = goal.x - distance;
+  match.crafts[0]!.z = goal.z;
+  match.crafts[1]!.z = 40;
+  match.ball.heldBy = null;
+  match.ball.x = goal.x - 2;
+  match.ball.z = goal.z;
+  match.ball.vx = 92;
+  match.lastShotBy = 0;
+  for (let i = 0; i < 30 && match.phase === "play"; i += 1) {
+    stepMatch(match, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+  }
+  return match.scores[0] ?? 0;
+}
+
+assert(shotGoal(16) === 2, "a close shot scores 2");
+assert(shotGoal(120) === 2, "a shot with the goals still visible scores 2");
+assert(shotGoal(210) === 3, "an over-the-horizon shot scores 3");
 
 state = createMatch({
   minutes: 1,

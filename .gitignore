@@ -4,3 +4,5 @@ dist-server
 .DS_Store
 *.log
 .vite
+.wrangler
+.dev.vars

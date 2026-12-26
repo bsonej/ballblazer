@@ -24,7 +24,6 @@ import {
   OVERTIME_SECONDS,
   PULLFIELD,
   PUSHFIELD,
-  SCORE_CLOSE,
   SHOT_SPEED,
   TICK_DT,
 } from "./constants";
@@ -670,11 +669,10 @@ function scoreGoal(state: GameState, scorer: PlayerId, goalIndex: PlayerId): voi
   const distance = goal.axis === "x"
     ? Math.abs(craft.x - goal.x)
     : Math.abs(craft.z - goal.z);
+  const shot = state.lastShotBy === scorer && state.ball.heldBy !== scorer;
   let points = 1;
-  if (distance >= HORIZON_DISTANCE) {
-    points = 3;
-  } else if (distance >= SCORE_CLOSE) {
-    points = 2;
+  if (shot) {
+    points = distance >= HORIZON_DISTANCE ? 3 : 2;
   }
 
   applyScore(state, scorer, points);

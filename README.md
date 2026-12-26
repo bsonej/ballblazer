@@ -4,7 +4,7 @@ A browser recreation of the 1985 first-person Grid sport, with cleaner modern gr
 
 This is an unofficial fan project and is not affiliated with Lucasfilm, Atari, or Epyx.
 
-Current version: **Beta 0.20** (beta version 1, update 10).
+Current version: **Beta 1.00** (beta version 2, update 0).
 
 ## Play
 
@@ -36,8 +36,8 @@ Song of the Grid plays on the menu, Game Start plays when a match begins, Goal J
 
 Pilot a Rotofoil across the curved checkerboard Grid. The craft automatically Rotosnaps to face the Plasmorb, or the opposing Goalbeams once the ball is captured. Push the Plasmorb through the moving Goalbeams to score:
 
-- 1 point close in
-- 2 points from mid-range
+- 1 point for carrying the Plasmorb through the Goalbeams
+- 2 points for a shot while the Goalbeams are still visible
 - 3 points on an over-the-horizon shot
 
 The combined score never exceeds 10, so later goals steal points. Goalbeams shrink after every score. A regulation match lasts three minutes; a tie goes to one 30-second overtime. The next score wins, and a still-tied overtime is a draw.
@@ -55,4 +55,8 @@ The game server listens on port `3001` by default, or `PORT` if set.
 
 The static client is published from `main` at [https://bsonej.github.io/ballblazer/](https://bsonej.github.io/ballblazer/).
 
-Local split-screen, droid matches, and attract mode work on Pages. Online rooms need the Node WebSocket server from `npm start`.
+Local split-screen, droid matches, and attract mode work on GitHub Pages. Online rooms there still need the Node WebSocket server from `npm start`.
+
+## Cloudflare Pages
+
+The Cloudflare deploy is at [https://ballblazer.pages.dev/](https://ballblazer.pages.dev/). It serves the same static client and hosts `/ws` on a Durable Object, so online rooms work without a separate Node process.

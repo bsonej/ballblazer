@@ -55,7 +55,6 @@ export class GameAudio {
   private rhythmHeld = false;
   private nextHatTime = 0;
   private lastTickSecond = -1;
-  private nextDingAt = 0;
   muted = false;
 
   async unlock(): Promise<void> {
@@ -165,7 +164,6 @@ export class GameAudio {
     }
     this.updateLoopGain();
     this.updateCountdown(state);
-    this.updateHoldDing(state, localPlayer);
   }
 
   snap(): void {
@@ -326,7 +324,6 @@ export class GameAudio {
     this.rhythmOn = false;
     this.rhythmHeld = false;
     this.lastTickSecond = -1;
-    this.nextDingAt = 0;
     this.stopLoop();
   }
 
@@ -409,24 +406,6 @@ export class GameAudio {
     const rate = second % 2 === 0 ? 1 : 1.18;
     if (!this.playSample("tone", 0.42, rate)) {
       this.tone(second % 2 === 0 ? 880 : 1175, 0.05, "square", 0.28);
-    }
-  }
-
-  private updateHoldDing(state: GameState, localPlayer: PlayerId): void {
-    if (state.ball.heldBy !== localPlayer || state.phase !== "play") {
-      return;
-    }
-    const craft = state.crafts[localPlayer];
-    if (!craft || Math.hypot(craft.vx, craft.vz) < 6) {
-      return;
-    }
-    const now = this.ctx?.currentTime ?? 0;
-    if (now < this.nextDingAt) {
-      return;
-    }
-    this.nextDingAt = now + 0.42;
-    if (!this.playSample("tone", 0.28, 1.55)) {
-      this.tone(1568, 0.05, "triangle", 0.2);
     }
   }
 

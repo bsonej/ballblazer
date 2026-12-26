@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ballblazer",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-25",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME_SERVER",
+        "class_name": "GameServer",
+        "script_name": "ballblazer-online"
+      }
+    ]
+  }
+}
