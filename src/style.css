@@ -241,8 +241,6 @@ button:hover {
   background: linear-gradient(180deg, #ff9a33, #c45a00);
 }
 
-@media (min-width: 900px) {
-  #touch {
-    display: none !important;
-  }
+html[data-device="computer"] #touch {
+  display: none !important;
 }
