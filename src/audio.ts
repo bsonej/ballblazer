@@ -58,6 +58,7 @@ export class GameAudio {
   private rhythmHeld = false;
   private nextHatTime = 0;
   private lastTickSecond = -1;
+  private muteWallUntilStartEnds = false;
   muted = false;
 
   async unlock(): Promise<void> {
@@ -122,6 +123,7 @@ export class GameAudio {
   stopMusic(): void {
     this.holdMusic = false;
     this.winningJingle = false;
+    this.muteWallUntilStartEnds = false;
     this.cancelFade();
     this.stopMatchAudio();
     this.stopPrimaryClips();
@@ -160,7 +162,10 @@ export class GameAudio {
 
   gameStart(): void {
     this.stopLoop();
-    this.playClip(CLIPS.start, CLIP_VOLUME);
+    this.muteWallUntilStartEnds = true;
+    this.playClip(CLIPS.start, CLIP_VOLUME, () => {
+      this.muteWallUntilStartEnds = false;
+    });
   }
 
   updateMatch(state: GameState, localPlayer: PlayerId): void {
@@ -214,6 +219,9 @@ export class GameAudio {
   }
 
   wall(): void {
+    if (this.muteWallUntilStartEnds) {
+      return;
+    }
     if (!this.playSample("wall", 0.7)) {
       this.tone(988, 0.045, "square", 0.38);
     }

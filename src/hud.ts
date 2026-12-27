@@ -1,13 +1,16 @@
 import { PLAYER_CSS } from "../shared/constants";
-import type { GameState } from "../shared/types";
+import type { GameState, PlayerId } from "../shared/types";
+import { playHint } from "./hints";
 
 const LED_FONT = "LED Counter 7";
 const TIMER_TEMPLATE = "00:00:00";
 const TIMER_GHOST = "#2c3340";
+const HINT_BAND = 16;
 
 export function hudBarHeight(h: number, players: number): number {
   const base = Math.max(54, Math.round(h * 0.08));
-  return players > 2 ? Math.max(92, Math.round(base * 1.75)) : base;
+  const bar = players > 2 ? Math.max(92, Math.round(base * 1.75)) : base;
+  return bar + HINT_BAND;
 }
 
 export class Hud {
@@ -41,9 +44,10 @@ export class Hud {
   draw(
     state: GameState | null,
     split: boolean,
-    _localPlayer?: number,
+    localPlayer: PlayerId = 0,
     message = "",
     viewArrows = split,
+    showHints = true,
   ): void {
     const ctx = this.ctx;
     const w = window.innerWidth;
@@ -58,7 +62,7 @@ export class Hud {
     ctx.fillStyle = split ? "#05070c" : "rgba(5,7,12,0.72)";
     ctx.fillRect(0, barY, w, barH);
 
-    this.drawScore(state, barY, barH, w);
+    this.drawScore(state, barY, barH, w, localPlayer, split, showHints);
     if (viewArrows) {
       this.drawViewArrows(state, barY, barH, w);
     }
@@ -139,15 +143,25 @@ export class Hud {
     }
   }
 
-  private drawScore(state: GameState, barY: number, barH: number, w: number): void {
+  private drawScore(
+    state: GameState,
+    barY: number,
+    barH: number,
+    w: number,
+    localPlayer: PlayerId,
+    split: boolean,
+    showHints: boolean,
+  ): void {
     const ctx = this.ctx;
     const rows = state.playerCount > 2 ? 2 : 1;
     const radius = (w < 560 ? 6 : 8) * 1.2;
     const rowGap = radius * 2 + 8;
     const blockH = rows === 1 ? 0 : rowGap;
-    const cy = barY + barH / 2;
+    const hint = showHints ? playHint(state, localPlayer, split) : "";
+    const contentH = hint ? barH - HINT_BAND : barH;
+    const cy = barY + contentH / 2;
     const topY = cy - blockH / 2;
-    let timerSize = Math.max(22, Math.round((rows === 1 ? barH : barH * 0.42) * 0.6));
+    let timerSize = Math.max(22, Math.round((rows === 1 ? contentH : contentH * 0.42) * 0.6));
     ctx.font = `${timerSize}px "${LED_FONT}", sans-serif`;
     let slot = Math.max(ctx.measureText("0").width, ctx.measureText(":").width);
     const gap = Math.min(34, Math.max(w < 560 ? 14 : 16, w / 28));
@@ -167,6 +181,28 @@ export class Hud {
     }
 
     this.drawTimer(state, w / 2, cy, timerSize, slot);
+    if (hint) {
+      this.drawHint(hint, w, cy, timerSize, state.overtimeIntro > 0);
+    }
+  }
+
+  private drawHint(
+    text: string,
+    w: number,
+    timerCy: number,
+    timerSize: number,
+    overtimeIntro: boolean,
+  ): void {
+    const ctx = this.ctx;
+    const size = w < 560 ? 10 : 11;
+    const timerBottom = overtimeIntro
+      ? timerCy + Math.max(12, Math.round(timerSize * 0.72))
+      : timerCy + timerSize / 2;
+    ctx.font = `600 ${size}px Orbitron, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(255, 225, 74, 0.92)";
+    ctx.fillText(text, w / 2, timerBottom + 2);
   }
 
   private drawScoreRow(

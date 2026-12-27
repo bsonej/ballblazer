@@ -7,7 +7,8 @@ import { EMPTY_INPUT } from "../shared/types";
 import { GameAudio } from "./audio";
 import { randomGalaxyCupFinal } from "./galaxies";
 import { Hud } from "./hud";
-import { bindInput, readLocalInput } from "./input";
+import { applyDeviceClass, isMobileDevice } from "./device";
+import { bindInput, readLocalInput, setMousePlayActive } from "./input";
 import { NetClient } from "./net";
 import { GridRenderer } from "./renderer";
 import { GAME_VERSION } from "./version";
@@ -53,7 +54,9 @@ if (versionEl) {
   versionEl.textContent = GAME_VERSION;
 }
 
+applyDeviceClass();
 bindInput();
+setHelpText();
 showMenu();
 window.addEventListener(
   "pointerdown",
@@ -85,7 +88,7 @@ function loop(now: number): void {
       }
     }
     renderer.render(attract, [0, 1], true);
-    hud.draw(attract, true, 0, "", false);
+    hud.draw(attract, true, 0, "", false, false);
   } else if (state && config) {
     if (!online) {
       while (acc >= TICK_DT) {
@@ -163,6 +166,7 @@ function showMenu(): void {
   lobby.classList.add("hidden");
   result.classList.add("hidden");
   touch.classList.add("hidden");
+  setMousePlayActive(false);
   net.send({ type: "leave" });
   setStatus("");
   setCupTitle();
@@ -195,7 +199,8 @@ function startLocal(next: MatchConfig, useSplit: boolean): void {
   menu.classList.add("hidden");
   onlinePanel.classList.add("hidden");
   result.classList.add("hidden");
-  touch.classList.toggle("hidden", humanCount(next) !== 1);
+  setTouchVisible(humanCount(next) === 1);
+  setMousePlayActive(humanCount(next) === 1);
   clearResultTimer();
   setCupTitle();
   blurActiveControl();
@@ -215,7 +220,8 @@ function startOnline(next: MatchConfig, playerId: PlayerId, names: string[] = ca
   onlinePanel.classList.add("hidden");
   lobby.classList.add("hidden");
   result.classList.add("hidden");
-  touch.classList.remove("hidden");
+  setTouchVisible(true);
+  setMousePlayActive(true);
   clearResultTimer();
   setCupTitle();
   blurActiveControl();
@@ -237,6 +243,7 @@ function showResult(): void {
   else title.textContent = "Match over";
   score.textContent = state.scores.join("  —  ");
   result.classList.remove("hidden");
+  setMousePlayActive(false);
   audio.stopMatchAudio();
   audio.startMusic();
   clearResultTimer();
@@ -256,6 +263,20 @@ function droidLevel(): number {
 
 function humanCount(next: MatchConfig): number {
   return next.controllers.filter((kind) => kind === "human").length;
+}
+
+function setTouchVisible(visible: boolean): void {
+  touch.classList.toggle("hidden", !visible || !isMobileDevice());
+}
+
+function setHelpText(): void {
+  const help = document.querySelector(".help");
+  if (!help) {
+    return;
+  }
+  help.innerHTML = isMobileDevice()
+    ? "Phones and tablets use touch or a gamepad.<br />Fire shoots or steals the Plasmorb."
+    : "Purple: WASD + Space &nbsp;·&nbsp; Orange: Arrows + Enter<br />Computers use keyboard, mouse, or a gamepad. Drag the mouse to move, click to fire.";
 }
 
 function blurActiveControl(): void {
@@ -385,6 +406,7 @@ document.getElementById("btn-again")!.addEventListener("click", () => {
   result.classList.add("hidden");
   if (online) {
     net.send({ type: "rematch" });
+    setMousePlayActive(true);
     return;
   }
   if (config) {

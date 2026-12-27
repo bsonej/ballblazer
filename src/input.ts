@@ -1,8 +1,14 @@
 import type { ControlInput, PlayerId } from "../shared/types";
 import { EMPTY_INPUT } from "../shared/types";
+import { isMobileDevice } from "./device";
 
 const keys = new Set<string>();
 const touch: ControlInput = { ...EMPTY_INPUT };
+const mouseMove: ControlInput = { ...EMPTY_INPUT };
+let mousePlayActive = false;
+let mouseFireHeld = false;
+let mouseFirePulse = false;
+let mouseDrag: { id: number; x: number; y: number; moved: boolean } | null = null;
 
 export function bindInput(): void {
   window.addEventListener("keydown", (event) => {
@@ -14,22 +20,39 @@ export function bindInput(): void {
   window.addEventListener("keyup", (event) => {
     rememberKey(event, false);
   });
-  window.addEventListener("blur", clearKeys);
+  window.addEventListener("blur", () => {
+    clearKeys();
+    clearMouse();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       clearKeys();
+      clearMouse();
     }
   });
   bindTouch();
+  bindMouse();
+}
+
+export function setMousePlayActive(active: boolean): void {
+  mousePlayActive = active && !isMobileDevice();
+  if (!mousePlayActive) {
+    clearMouse();
+  }
 }
 
 export function readLocalInput(player: PlayerId, scheme: "split" | "solo"): ControlInput {
+  const mobile = isMobileDevice();
   if (scheme === "solo") {
-    return merge(merge(merge(keyboardPurple(), keyboardOrange()), touch), readAnyGamepad());
+    if (mobile) {
+      return merge(merge(touch, readAnyGamepad()), merge(keyboardPurple(), keyboardOrange()));
+    }
+    return merge(merge(merge(keyboardPurple(), keyboardOrange()), readMouse()), readAnyGamepad());
   }
   const pad = readGamepad(player);
   if (player === 0) {
-    return merge(merge(keyboardPurple(), touch), pad);
+    const keys = keyboardPurple();
+    return mobile ? merge(merge(keys, touch), pad) : merge(keys, pad);
   }
   if (player === 1) {
     return merge(keyboardOrange(), pad);
@@ -130,6 +153,102 @@ function merge(a: ControlInput, b: ControlInput): ControlInput {
   };
 }
 
+function readMouse(): ControlInput {
+  if (!mousePlayActive) {
+    return { ...EMPTY_INPUT };
+  }
+  const fire = mouseFireHeld || mouseFirePulse;
+  mouseFirePulse = false;
+  return {
+    forward: mouseMove.forward,
+    back: mouseMove.back,
+    left: mouseMove.left,
+    right: mouseMove.right,
+    fire,
+  };
+}
+
+function bindMouse(): void {
+  window.addEventListener("contextmenu", (event) => {
+    if (mousePlayActive) {
+      event.preventDefault();
+    }
+  });
+  window.addEventListener("pointerdown", (event) => {
+    if (!mousePlayActive || event.pointerType !== "mouse" || isUiTarget(event)) {
+      return;
+    }
+    if (event.button === 2) {
+      mouseFireHeld = true;
+      return;
+    }
+    if (event.button !== 0) {
+      return;
+    }
+    mouseDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  });
+  window.addEventListener("pointermove", (event) => {
+    if (!mouseDrag || event.pointerId !== mouseDrag.id) {
+      return;
+    }
+    updateMouseDrag(event.clientX, event.clientY);
+  });
+  window.addEventListener("pointerup", (event) => {
+    if (event.pointerType !== "mouse") {
+      return;
+    }
+    if (event.button === 2) {
+      mouseFireHeld = false;
+    }
+    if (mouseDrag && event.pointerId === mouseDrag.id) {
+      if (!mouseDrag.moved) {
+        mouseFirePulse = true;
+      }
+      clearMouseMove();
+    }
+  });
+  window.addEventListener("pointercancel", () => {
+    clearMouse();
+  });
+}
+
+function updateMouseDrag(x: number, y: number): void {
+  if (!mouseDrag) {
+    return;
+  }
+  const dx = x - mouseDrag.x;
+  const dy = y - mouseDrag.y;
+  const mag = Math.hypot(dx, dy);
+  if (mag > 10) {
+    mouseDrag.moved = true;
+  }
+  const nx = mag > 0 ? dx / Math.max(mag, 48) : 0;
+  const ny = mag > 0 ? dy / Math.max(mag, 48) : 0;
+  mouseMove.left = nx < -0.3;
+  mouseMove.right = nx > 0.3;
+  mouseMove.forward = ny < -0.3;
+  mouseMove.back = ny > 0.3;
+}
+
+function clearMouseMove(): void {
+  mouseDrag = null;
+  mouseMove.forward = false;
+  mouseMove.back = false;
+  mouseMove.left = false;
+  mouseMove.right = false;
+}
+
+function clearMouse(): void {
+  clearMouseMove();
+  mouseFireHeld = false;
+  mouseFirePulse = false;
+}
+
+function isUiTarget(event: PointerEvent): boolean {
+  const target = event.target;
+  return target instanceof Element && Boolean(target.closest(".panel, button, input, select, a, label"));
+}
+
 function bindTouch(): void {
   const stick = document.getElementById("stick");
   const knob = document.getElementById("knob");
@@ -165,19 +284,36 @@ function bindTouch(): void {
     touch.back = false;
   };
 
+  let stickPointer: number | null = null;
+
   stick.addEventListener("pointerdown", (event) => {
-    stick.setPointerCapture(event.pointerId);
+    if (!isMobileDevice() || event.pointerType === "mouse") {
+      return;
+    }
+    stickPointer = event.pointerId;
+    try {
+      stick.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic or already-released pointers can reject capture.
+    }
     updateStick(event);
   });
   stick.addEventListener("pointermove", (event) => {
-    if (stick.hasPointerCapture(event.pointerId)) {
+    if (stickPointer === event.pointerId || stick.hasPointerCapture(event.pointerId)) {
       updateStick(event);
     }
   });
-  stick.addEventListener("pointerup", clearStick);
-  stick.addEventListener("pointercancel", clearStick);
+  const endStick = () => {
+    stickPointer = null;
+    clearStick();
+  };
+  stick.addEventListener("pointerup", endStick);
+  stick.addEventListener("pointercancel", endStick);
 
-  fire.addEventListener("pointerdown", () => {
+  fire.addEventListener("pointerdown", (event) => {
+    if (!isMobileDevice() || event.pointerType === "mouse") {
+      return;
+    }
     touch.fire = true;
   });
   fire.addEventListener("pointerup", () => {
