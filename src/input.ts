@@ -32,6 +32,7 @@ export function bindInput(): void {
   });
   bindTouch();
   bindMouse();
+  bindZoomGuards();
 }
 
 export function setMousePlayActive(active: boolean): void {
@@ -290,6 +291,7 @@ function bindTouch(): void {
     if (!isMobileDevice() || event.pointerType === "mouse") {
       return;
     }
+    event.preventDefault();
     stickPointer = event.pointerId;
     try {
       stick.setPointerCapture(event.pointerId);
@@ -309,17 +311,60 @@ function bindTouch(): void {
   };
   stick.addEventListener("pointerup", endStick);
   stick.addEventListener("pointercancel", endStick);
+  stick.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+  });
+  fire.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+  });
 
   fire.addEventListener("pointerdown", (event) => {
     if (!isMobileDevice() || event.pointerType === "mouse") {
       return;
     }
+    event.preventDefault();
     touch.fire = true;
   });
-  fire.addEventListener("pointerup", () => {
+  fire.addEventListener("pointerup", (event) => {
+    event.preventDefault();
     touch.fire = false;
   });
   fire.addEventListener("pointercancel", () => {
     touch.fire = false;
   });
+}
+
+function bindZoomGuards(): void {
+  const blockGesture = (event: Event) => {
+    event.preventDefault();
+  };
+  document.addEventListener("gesturestart", blockGesture);
+  document.addEventListener("gesturechange", blockGesture);
+  document.addEventListener("gestureend", blockGesture);
+  document.addEventListener(
+    "dblclick",
+    (event) => {
+      event.preventDefault();
+    },
+    { passive: false },
+  );
+  document.addEventListener("selectstart", (event) => {
+    if (isEditableTarget(event.target)) {
+      return;
+    }
+    event.preventDefault();
+  });
+  document.addEventListener("contextmenu", (event) => {
+    if (isEditableTarget(event.target)) {
+      return;
+    }
+    const target = event.target;
+    if (target instanceof Element && target.closest("#touch, #view, #hud, #app")) {
+      event.preventDefault();
+    }
+  });
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
