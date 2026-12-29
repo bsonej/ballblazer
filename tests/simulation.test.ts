@@ -1,6 +1,26 @@
-import { HALF_LENGTH, HALF_WIDTH, OVERTIME_INTRO_TIME, OVERTIME_SECONDS } from "../shared/constants";
-import { createMatch, stepMatch } from "../shared/simulation";
+import {
+  HALF_LENGTH,
+  HALF_WIDTH,
+  HOLD_DISTANCE,
+  OVERTIME_INTRO_TIME,
+  OVERTIME_SECONDS,
+  STORM_SHADOW_FRACTION,
+  STORM_STUN_SECONDS,
+} from "../shared/constants";
+import {
+  createMatch,
+  disableStorm,
+  facingVector,
+  forceStorm,
+  gridArea,
+  setStormChance,
+  stealEjectDirection,
+  stepMatch,
+  stormShadowArea,
+} from "../shared/simulation";
 import { EMPTY_INPUT } from "../shared/types";
+
+setStormChance(0);
 
 function assert(cond: unknown, message: string): void {
   if (!cond) {
@@ -212,6 +232,121 @@ for (let i = 0; i < 90 && state.winner === null; i += 1) {
   ]);
 }
 assert(state.winner === 0, "reaching 10 points is a winning goal");
+
+for (const facing of [0, 1, 2, 3] as const) {
+  const forward = facingVector(facing);
+  for (const sample of [0, 0.25, 0.5, 0.75, 1]) {
+    const dir = stealEjectDirection(facing, sample);
+    const along = dir.x * forward.x + dir.z * forward.z;
+    assert(along >= -1e-9, `steal eject stays in the forward 180 of facing ${facing}`);
+    assert(Math.abs(Math.hypot(dir.x, dir.z) - 1) < 1e-9, "steal eject direction is unit length");
+  }
+  const left = stealEjectDirection(facing, 0);
+  const right = stealEjectDirection(facing, 1);
+  assert(left.x * forward.x + left.z * forward.z < 0.05, `steal eject can leave to one side of facing ${facing}`);
+  assert(right.x * forward.x + right.z * forward.z < 0.05, `steal eject can leave to the other side of facing ${facing}`);
+}
+
+state = createMatch({
+  minutes: 1,
+  controllers: ["human", "human"],
+  droidLevels: [1, 1],
+});
+state.phase = "play";
+state.crafts[0]!.x = 0;
+state.crafts[0]!.z = 0;
+state.crafts[0]!.facing = 0;
+state.crafts[0]!.hasBall = true;
+state.ball.heldBy = 0;
+state.ball.x = HOLD_DISTANCE;
+state.ball.z = 0;
+state.crafts[1]!.x = -4;
+state.crafts[1]!.z = 0;
+state.crafts[1]!.facing = 0;
+const thiefForward = facingVector(state.crafts[1]!.facing);
+const headings = new Set<string>();
+for (let i = 0; i < 24; i += 1) {
+  state.ball.heldBy = 0;
+  state.crafts[0]!.hasBall = true;
+  state.crafts[0]!.captureCooldown = 0;
+  state.crafts[1]!.captureCooldown = 0;
+  state.crafts[1]!.facing = 0;
+  state.ball.x = HOLD_DISTANCE;
+  state.ball.z = 0;
+  stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT, fire: true }]);
+  assert(state.ball.heldBy === null, "a close fire knocks the Plasmorb loose");
+  const speed = Math.hypot(state.ball.vx, state.ball.vz) || 1;
+  const along = (state.ball.vx / speed) * thiefForward.x + (state.ball.vz / speed) * thiefForward.z;
+  assert(along >= -0.02, "stolen Plasmorb travels in the thief's forward 180");
+  headings.add(`${state.ball.vx.toFixed(2)},${state.ball.vz.toFixed(2)}`);
+}
+assert(headings.size > 1, "stolen Plasmorb does not always fly the same heading");
+
+assert(Math.abs(stormShadowArea() / gridArea() - STORM_SHADOW_FRACTION) < 1e-9, "storm shadow covers 10% of the grid");
+
+state = createMatch({
+  minutes: 1,
+  controllers: ["human", "human"],
+  droidLevels: [1, 1],
+});
+disableStorm(state);
+state.phase = "play";
+forceStorm(state, () => 0.1);
+assert(state.storm.active, "a forced storm becomes active");
+assert(
+  Math.abs(state.storm.x) > HALF_LENGTH || Math.abs(state.storm.z) > HALF_WIDTH,
+  "the storm cloud starts off the grid",
+);
+const stormX0 = state.storm.x;
+const stormZ0 = state.storm.z;
+for (let i = 0; i < 30; i += 1) {
+  stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+}
+assert(state.storm.x !== stormX0 || state.storm.z !== stormZ0, "the storm cloud moves");
+
+for (let i = 0; i < 900 && (Math.abs(state.storm.x) > HALF_LENGTH - 4 || Math.abs(state.storm.z) > HALF_WIDTH - 4); i += 1) {
+  if (Math.abs(state.storm.z) > HALF_WIDTH - 6) {
+    state.storm.vz = 0;
+    state.storm.z = Math.max(-HALF_WIDTH + 10, Math.min(HALF_WIDTH - 10, state.storm.z));
+  }
+  stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+}
+assert(Math.abs(state.storm.x) <= HALF_LENGTH && Math.abs(state.storm.z) <= HALF_WIDTH, "the storm cloud reaches the grid");
+
+state.crafts[0]!.x = Math.max(-HALF_LENGTH + 3, Math.min(HALF_LENGTH - 3, state.storm.x));
+state.crafts[0]!.z = Math.max(-HALF_WIDTH + 3, Math.min(HALF_WIDTH - 3, state.storm.z));
+state.crafts[0]!.vx = 20;
+state.crafts[1]!.x = 80;
+state.crafts[1]!.z = 40;
+stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+assert(state.crafts[0]!.stormStruck, "entering the shadow strikes the Rotofoil");
+assert(state.crafts[0]!.stunTimer > STORM_STUN_SECONDS - 0.05, "lightning paralyzes for 5 seconds");
+assert(state.events.some((event) => event.type === "lightning" && event.player === 0), "a strike emits a lightning event");
+const stunnedX = state.crafts[0]!.x;
+const stunnedZ = state.crafts[0]!.z;
+for (let i = 0; i < 60; i += 1) {
+  stepMatch(state, [{ ...EMPTY_INPUT, forward: true }, { ...EMPTY_INPUT }]);
+}
+assert(state.crafts[0]!.x === stunnedX && state.crafts[0]!.z === stunnedZ, "a paralyzed Rotofoil cannot move");
+assert(state.crafts[0]!.stunTimer > 3.9, "paralysis lasts about 5 seconds");
+
+state.crafts[0]!.x = Math.max(-HALF_LENGTH + 4, Math.min(HALF_LENGTH - 4, state.storm.x + 70));
+state.crafts[0]!.z = Math.max(-HALF_WIDTH + 4, Math.min(HALF_WIDTH - 4, state.storm.z));
+stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+state.crafts[0]!.x = state.storm.x;
+state.crafts[0]!.z = state.storm.z;
+stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+assert(state.crafts[0]!.stunTimer > 3.8, "leaving and re-entering the shadow does not start a second stun");
+
+for (let i = 0; i < 250; i += 1) {
+  stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+}
+assert(state.crafts[0]!.stunTimer === 0, "paralysis ends after 5 seconds");
+
+state.storm.active = false;
+state.storm.willSpawn = true;
+stepMatch(state, [{ ...EMPTY_INPUT }, { ...EMPTY_INPUT }]);
+assert(!state.storm.active, "a match spawns at most one storm");
 
 console.log("simulation tests passed");
 void idle;

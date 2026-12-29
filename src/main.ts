@@ -139,6 +139,7 @@ function handleEvents(current: GameState): void {
     if (event.type === "capture") audio.capture();
     if (event.type === "shot") audio.shot();
     if (event.type === "steal") audio.steal();
+    if (event.type === "lightning") audio.lightning();
     if (event.type === "bounce") audio.bounce();
     if (event.type === "wall") audio.wall();
     if (event.type === "faceoff") audio.faceoff();

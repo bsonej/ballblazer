@@ -1,2 +1,2 @@
-// Beta 1.03 = beta version 2, update 3.
-export const GAME_VERSION = "Beta 1.03";
+// Beta 1.31 = beta version 1, intermediate 3, bugfix 1.
+export const GAME_VERSION = "Beta 1.31";

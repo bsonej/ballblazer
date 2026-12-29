@@ -7,6 +7,11 @@ alwaysApply: true
 
 When the user asks to push to git, do not push until they say whether the release is **prod**, **beta**, or **update**. Then apply the version in `src/version.ts` before committing and pushing.
 
-Current version: **Beta 1.03** = beta version 2, update 3.
+Current version: **Beta 1.31** = beta version 1, intermediate 3, bugfix 1.
+
+Versioning:
+- Bug fix increments the last two digits: Beta 1.31 → Beta 1.32.
+- Intermediate update increments the tenths digit and resets bugfix: Beta 1.31 → Beta 1.40.
+- Full release leaves beta.
 
 Keep the title screen, README, and `GAME_VERSION` in sync with `src/version.ts`.

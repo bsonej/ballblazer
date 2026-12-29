@@ -212,6 +212,11 @@ export class GameAudio {
     }
   }
 
+  lightning(): void {
+    this.arp([1560, 980, 1720, 740, 1280, 420, 880], 0.016, 0.52);
+    this.tone(160, 0.14, "square", 0.3);
+  }
+
   bounce(): void {
     if (!this.playSample("bounce", BOUNCE_GAIN, BOUNCE_RATE, undefined, BOUNCE_LOWPASS_HZ)) {
       this.tone(160, 0.05, "square", 0.055);

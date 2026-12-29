@@ -9,7 +9,7 @@ export const FIELD_WIDTH = GRID_SQUARES_Z * SQUARE;
 export const HALF_LENGTH = FIELD_LENGTH / 2;
 export const HALF_WIDTH = FIELD_WIDTH / 2;
 
-export const PLANET_RADIUS = 1600;
+export const PLANET_RADIUS = 8000;
 export const HORIZON_DISTANCE = 190;
 export const SCORE_CLOSE = 22;
 
@@ -37,7 +37,7 @@ export const GOAL_MIN_WIDTH = 2.5;
 export const GOAL_SHRINK_GOALS = 7;
 export const GOAL_SPEED = 5;
 export const GOAL_HEIGHT = 8;
-export const GOAL_POST_RADIUS = 0.35;
+export const GOAL_POST_RADIUS = 0.16;
 
 export const MAX_COMBINED_SCORE = 10;
 
@@ -51,10 +51,25 @@ export const PLAYER_COLORS = [0xb44cff, 0xff8a1e, 0x2ad4ff, 0x8dff3a] as const;
 export const PLAYER_CSS = ["#c56bff", "#ff9a33", "#3adfff", "#9dff4a"] as const;
 export const PLAYER_LIGHT_COLORS = [0xe4c4ff, 0xffd2a0, 0xb6f1ff, 0xd6ffb0] as const;
 export const GOAL_FADE_STEP = 0.5;
-export const BALL_YELLOW = 0xffe14a;
+export const BALL_YELLOW = 0xffb08a;
 
-export const SKY_COLOR = 0x4a8ad4;
-export const FIELD_LIGHT = 0x4caf46;
-export const FIELD_DARK = 0x2d7a32;
-export const APRON_COLOR = 0x8a6238;
-export const HORIZON_COLOR = 0x8fbf6a;
+export const SKY_COLOR = 0x4846b2;
+export const FIELD_LIGHT = 0x8ee04c;
+export const FIELD_DARK = 0x2f9a34;
+export const APRON_COLOR = 0xb86a32;
+export const HORIZON_BAND_HIGH = 0x6d6acf;
+export const HORIZON_BAND_MID = 0x4681ff;
+export const HORIZON_COLOR = 0x30c3ff;
+
+export const STORM_CHANCE = 0.36;
+export const STORM_SHADOW_FRACTION = 0.1;
+export const STORM_SHADOW_RADIUS = Math.sqrt(
+  (FIELD_LENGTH * FIELD_WIDTH * STORM_SHADOW_FRACTION) / Math.PI,
+);
+export const STORM_SPEED = CRAFT_SPEED * 0.42;
+export const STORM_HEIGHT = 22;
+export const STORM_OFFGRID = 92;
+export const STORM_STUN_SECONDS = 5;
+export const STORM_LIGHTNING_SECONDS = 0.55;
+export const STORM_EARLIEST = 16;
+export const STORM_LATEST_PAD = 28;

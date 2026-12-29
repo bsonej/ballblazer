@@ -4,7 +4,7 @@ A browser recreation of the 1985 first-person Grid sport, with cleaner modern gr
 
 This is an unofficial fan project and is not affiliated with Lucasfilm, Atari, or Epyx.
 
-Current version: **Beta 1.03** (beta version 2, update 3).
+Current version: **Beta 1.31** (beta version 1, intermediate 3, bugfix 1).
 
 ## Play
 
@@ -40,7 +40,9 @@ Pilot a Rotofoil across the curved checkerboard Grid. The craft automatically Ro
 - 2 points when the Goalbeams are still visible
 - 3 points on an over-the-horizon shot
 
-The combined score never exceeds 10, so later goals steal points. Goalbeams shrink after every score. A regulation match lasts three minutes; a tie goes to one 30-second overtime. The next score wins, and a still-tied overtime is a draw.
+The combined score never exceeds 10, so later goals steal points. Fire beside a carrier to knock the Plasmorb loose; it ejects on a random heading in the 180° arc the thief is facing. Goalbeams shrink after every score. A regulation match lasts three minutes; a tie goes to one 30-second overtime. The next score wins, and a still-tied overtime is a draw.
+
+Once in a while a blocky storm cloud drifts in from off the Grid and throws a shadow over about a tenth of the field. The first time a Rotofoil enters that shadow, lightning paralyzes it for five seconds. The storm appears at most once per match.
 
 ## Production
 

@@ -6,28 +6,46 @@ import { EMPTY_INPUT } from "./types";
 interface Brain {
   wait: number;
   jitter: number;
+  recover: number;
+  hadBall: boolean;
 }
 
 const brains: Brain[] = [
-  { wait: 0, jitter: 0 },
-  { wait: 0, jitter: 0 },
-  { wait: 0, jitter: 0 },
-  { wait: 0, jitter: 0 },
+  { wait: 0, jitter: 0, recover: 0, hadBall: false },
+  { wait: 0, jitter: 0, recover: 0, hadBall: false },
+  { wait: 0, jitter: 0, recover: 0, hadBall: false },
+  { wait: 0, jitter: 0, recover: 0, hadBall: false },
 ];
 
 export function resetDroids(): void {
   for (let i = 0; i < brains.length; i += 1) {
-    brains[i] = { wait: 0, jitter: 0 };
+    brains[i] = { wait: 0, jitter: 0, recover: 0, hadBall: false };
   }
 }
 
 export function droidInput(state: GameState, id: PlayerId, level: number): ControlInput {
+  const brain = brains[id]!;
   if (state.phase !== "play") {
+    brain.hadBall = false;
+    brain.recover = 0;
     return { ...EMPTY_INPUT, forward: state.phase === "faceoff" };
   }
 
   const skill = Math.max(1, Math.min(9, level));
-  const brain = brains[id]!;
+  const craft = state.crafts[id]!;
+  if (craft.stunTimer > 0) {
+    brain.hadBall = craft.hasBall;
+    return { ...EMPTY_INPUT };
+  }
+  if (brain.hadBall && !craft.hasBall) {
+    brain.recover = Math.max(0.32, 0.98 - skill * 0.07);
+  }
+  brain.hadBall = craft.hasBall;
+  brain.recover = Math.max(0, brain.recover - 1 / 60);
+  if (brain.recover > 0 && !craft.hasBall) {
+    return { ...EMPTY_INPUT };
+  }
+
   brain.wait -= 1 / 60;
   if (brain.wait > 0) {
     return holdToward(state, id, brain.jitter);
@@ -35,9 +53,19 @@ export function droidInput(state: GameState, id: PlayerId, level: number): Contr
   brain.wait = Math.max(0.02, 0.22 - skill * 0.02);
   brain.jitter = (Math.random() - 0.5) * (10 - skill) * 1.4;
 
-  const craft = state.crafts[id]!;
   const attackGoal = state.goals[attackGoalIndex(id)]!;
   const homeGoal = state.goals[id]!;
+
+  if (state.storm.active && !craft.stormStruck) {
+    const dx = craft.x - state.storm.x;
+    const dz = craft.z - state.storm.z;
+    const distStorm = Math.hypot(dx, dz);
+    if (distStorm < state.storm.radius + 10) {
+      const awayX = craft.x + (dx || 1) * 8;
+      const awayZ = craft.z + (dz || 0) * 8;
+      return steer(state, id, awayX, awayZ, false);
+    }
+  }
 
   if (craft.hasBall) {
     const distGoal = distanceToGoal(craft, attackGoal);

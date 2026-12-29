@@ -3,8 +3,11 @@ import type { GameState, PlayerId } from "../shared/types";
 import { playHint } from "./hints";
 
 const LED_FONT = "LED Counter 7";
-const TIMER_TEMPLATE = "00:00:00";
-const TIMER_GHOST = "#2c3340";
+const TIMER_TEMPLATE = "0:00.0";
+const TIMER_GHOST = "#243044";
+const HUD_INK = "#f3f6ff";
+const PIP_EMPTY = "#121826";
+const PIP_STROKE = "#e8eef8";
 const HINT_BAND = 16;
 
 export function hudBarHeight(h: number, players: number): number {
@@ -59,7 +62,7 @@ export class Hud {
 
     const barH = hudBarHeight(h, state.playerCount);
     const barY = split ? Math.floor((h - barH) / 2) : 16;
-    ctx.fillStyle = split ? "#05070c" : "rgba(5,7,12,0.72)";
+    ctx.fillStyle = split ? "#000000" : "rgba(0,0,0,0.78)";
     ctx.fillRect(0, barY, w, barH);
 
     this.drawScore(state, barY, barH, w, localPlayer, split, showHints);
@@ -73,6 +76,58 @@ export class Hud {
     if (message) {
       this.banner(message, w, h, split);
     }
+
+    this.drawLightning(state, split, localPlayer, w, h, barH);
+  }
+
+  private drawLightning(
+    state: GameState,
+    split: boolean,
+    localPlayer: PlayerId,
+    w: number,
+    h: number,
+    barH: number,
+  ): void {
+    const views = lightningViews(state, split, localPlayer, w, h, barH);
+    for (const view of views) {
+      const craft = state.crafts[view.player];
+      if (!craft || craft.lightningTimer <= 0) {
+        continue;
+      }
+      this.drawLightningBolt(view.x, view.y, view.width, view.height, state.tick + view.player * 19);
+    }
+  }
+
+  private drawLightningBolt(x: number, y: number, w: number, h: number, seed: number): void {
+    const ctx = this.ctx;
+    const pulse = 0.18 + 0.28 * Math.abs(Math.sin(performance.now() / 34));
+    const px = Math.max(5, Math.round(Math.min(w, h) / 38));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.fillStyle = `rgba(244, 247, 255, ${pulse})`;
+    ctx.fillRect(x, y, w, h);
+
+    let cx = x + w * 0.5;
+    let cy = y + h * 0.06;
+    const steps = 12;
+    for (let i = 0; i < steps; i += 1) {
+      const jag = ((seed + i * 5) % 5) - 2;
+      cx += jag * px * 0.9;
+      cy += px * 1.15;
+      const bx = Math.round(cx / px) * px;
+      const by = Math.round(cy / px) * px;
+      ctx.fillStyle = i % 2 === 0 ? "#fff36a" : "#f4f7ff";
+      ctx.fillRect(bx, by, px, px);
+      ctx.fillRect(bx + px, by, px, px);
+      if (i === 3 || i === 7) {
+        const branch = jag >= 0 ? 1 : -1;
+        ctx.fillRect(bx + branch * px * 2, by + px, px, px);
+        ctx.fillRect(bx + branch * px * 3, by + px * 2, px, px);
+      }
+    }
+    ctx.restore();
   }
 
   private drawViewArrows(state: GameState, barY: number, barH: number, w: number): void {
@@ -216,22 +271,20 @@ export class Hud {
     radius: number,
   ): void {
     const ctx = this.ctx;
-    const filled: Array<0 | 1 | 2 | 3 | null> = [];
     const leftScore = state.scores[leftPlayer] ?? 0;
     const rightScore = state.scores[rightPlayer] ?? 0;
-    for (let i = 0; i < leftScore; i += 1) filled.push(leftPlayer);
-    for (let i = 0; i < rightScore; i += 1) filled.push(rightPlayer);
-    while (filled.length < 10) filled.push(null);
+    const filled = Array.from({ length: 10 }, () => false);
+    for (let i = 0; i < leftScore && i < 10; i += 1) filled[i] = true;
+    for (let i = 0; i < rightScore && i < 10; i += 1) filled[9 - i] = true;
     const fill = scoreFill(leftScore, rightScore, leftPlayer, rightPlayer);
     for (let i = 0; i < 10; i += 1) {
       const x = i < 5 ? leftStart + i * gap : rightStart + (i - 5) * gap;
       ctx.beginPath();
       ctx.arc(x, cy, radius, 0, Math.PI * 2);
-      const owner = filled[i];
-      ctx.fillStyle = owner === null ? "#1a2230" : fill;
+      ctx.fillStyle = filled[i] ? fill : PIP_EMPTY;
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#ffe14a";
+      ctx.strokeStyle = PIP_STROKE;
       ctx.stroke();
     }
   }
@@ -249,7 +302,7 @@ export class Hud {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    ctx.fillStyle = "#ffe14a";
+    ctx.fillStyle = HUD_INK;
     if (state.overtimeIntro > 0) {
       const line = Math.max(12, Math.round(timerSize * 0.72));
       ctx.font = `${line}px "${LED_FONT}", sans-serif`;
@@ -263,8 +316,8 @@ export class Hud {
     this.drawTimerGlyphs(TIMER_TEMPLATE, start, cy, slot);
 
     const live = formatTime(state);
-    ctx.fillStyle = "#ffe14a";
-    this.drawTimerGlyphs(live, start, cy, slot, true);
+    ctx.fillStyle = HUD_INK;
+    this.drawTimerGlyphs(live, start, cy, slot);
   }
 
   private drawTimerGlyphs(
@@ -293,11 +346,40 @@ export class Hud {
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     const y = split ? h * 0.22 : h * 0.18;
     ctx.fillRect(w / 2 - 140, y, 280, 36);
-    ctx.fillStyle = "#ffe14a";
+    ctx.fillStyle = HUD_INK;
     ctx.font = "700 18px Orbitron, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(text, w / 2, y + 20);
   }
+}
+
+function lightningViews(
+  state: GameState,
+  split: boolean,
+  localPlayer: PlayerId,
+  w: number,
+  h: number,
+  barH: number,
+): Array<{ player: PlayerId; x: number; y: number; width: number; height: number }> {
+  if (!split) {
+    return [{ player: localPlayer, x: 0, y: 0, width: w, height: h }];
+  }
+  if (state.playerCount === 4) {
+    const viewW = Math.floor(w / 2);
+    const viewH = Math.floor((h - barH) / 2);
+    const bottom = viewH + barH;
+    return [
+      { player: 0, x: 0, y: 0, width: viewW, height: viewH },
+      { player: 1, x: viewW, y: 0, width: w - viewW, height: viewH },
+      { player: 2, x: 0, y: bottom, width: viewW, height: h - bottom },
+      { player: 3, x: viewW, y: bottom, width: w - viewW, height: h - bottom },
+    ];
+  }
+  const viewH = Math.floor((h - barH) / 2);
+  return [
+    { player: 0, x: 0, y: 0, width: w, height: viewH },
+    { player: 1, x: 0, y: viewH + barH, width: w, height: h - (viewH + barH) },
+  ];
 }
 
 function scoreFill(
@@ -316,8 +398,6 @@ function formatTime(state: GameState): string {
   const t = Math.max(0, state.timeLeft);
   const m = Math.floor(t / 60);
   const s = Math.floor(t % 60);
-  const hundredths = Math.floor((t % 1) * 100);
-  return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}:${hundredths
-    .toString()
-    .padStart(2, "0")}`;
+  const tenths = Math.floor((t % 1) * 10);
+  return `${m}:${s.toString().padStart(2, "0")}.${tenths}`;
 }

@@ -28,6 +28,7 @@ import {
   SHOT_SPEED,
   TICK_DT,
 } from "./constants";
+import { makeStorm, stepStorm } from "./storm";
 import type {
   ControlInput,
   Craft,
@@ -40,6 +41,8 @@ import type {
   PlayerId,
 } from "./types";
 import { EMPTY_INPUT, opponentId, playerIds } from "./types";
+
+export { craftInStormShadow, disableStorm, forceStorm, setStormChance, stormShadowArea, gridArea } from "./storm";
 
 const FACING_X: Record<Facing, number> = { 0: 1, 1: 0, 2: -1, 3: 0 };
 const FACING_Z: Record<Facing, number> = { 0: 0, 1: 1, 2: 0, 3: -1 };
@@ -102,6 +105,7 @@ export function createMatch(config: MatchConfig): GameState {
     lastTouch: null,
     lastShotBy: null,
     events: [],
+    storm: makeStorm(duration),
   };
   resetFaceoff(state, false);
   return state;
@@ -117,6 +121,9 @@ function makeCraft(id: PlayerId): Craft {
     facing: spawn.facing,
     hasBall: false,
     captureCooldown: 0,
+    stunTimer: 0,
+    stormStruck: false,
+    lightningTimer: 0,
   };
 }
 
@@ -195,6 +202,7 @@ export function stepMatch(
   integrateBall(state, dt);
   checkGoals(state);
   updateFacing(state);
+  stepStorm(state, dt);
 
   if (state.timeLeft <= 0 && state.phase === "play") {
     if (state.overtime) {
@@ -283,6 +291,12 @@ function integrateCraft(
 ): void {
   const craft = state.crafts[id]!;
   craft.captureCooldown = Math.max(0, craft.captureCooldown - dt);
+
+  if (craft.stunTimer > 0) {
+    craft.vx = 0;
+    craft.vz = 0;
+    return;
+  }
 
   const facing = facingVector(craft.facing);
   const right = rightVector(craft.facing);
@@ -403,14 +417,14 @@ function handleFields(
     const holder = ball.heldBy;
     const craft = state.crafts[holder]!;
     attachBall(state, holder);
-    if (inputs[holder]?.fire) {
+    if (inputs[holder]?.fire && craft.stunTimer <= 0) {
       shootBall(state, holder);
       return;
     }
     let thief: PlayerId | null = null;
     let thiefDist = PUSHFIELD;
     for (const id of ids) {
-      if (id === holder || !inputs[id]?.fire) {
+      if (id === holder || !inputs[id]?.fire || state.crafts[id]!.stunTimer > 0) {
         continue;
       }
       const d = dist(state.crafts[id]!, ball);
@@ -428,7 +442,7 @@ function handleFields(
   for (const id of ids) {
     const craft = state.crafts[id]!;
     const d = dist(craft, ball);
-    if (inputs[id]?.fire && d <= PUSHFIELD && craft.captureCooldown <= 0) {
+    if (inputs[id]?.fire && d <= PUSHFIELD && craft.captureCooldown <= 0 && craft.stunTimer <= 0) {
       dribbleBall(state, id);
     }
   }
@@ -441,7 +455,7 @@ function handleFields(
   let bestDist = PULLFIELD;
   for (const id of ids) {
     const craft = state.crafts[id]!;
-    if (craft.captureCooldown > 0 || inputs[id]?.fire) {
+    if (craft.captureCooldown > 0 || craft.stunTimer > 0 || inputs[id]?.fire) {
       continue;
     }
     const d = dist(craft, ball);
@@ -503,20 +517,29 @@ function stealBall(state: GameState, thief: PlayerId): void {
   }
   const craft = state.crafts[thief]!;
   const ball = state.ball;
-  let dx = ball.x - craft.x;
-  let dz = ball.z - craft.z;
-  const mag = Math.hypot(dx, dz) || 1;
-  dx /= mag;
-  dz /= mag;
+  const eject = stealEjectDirection(craft.facing);
   state.crafts[holder]!.hasBall = false;
   state.crafts[holder]!.captureCooldown = CAPTURE_COOLDOWN;
   craft.captureCooldown = CAPTURE_COOLDOWN * 0.5;
   ball.heldBy = null;
-  ball.vx = dx * (SHOT_SPEED * 0.72) + craft.vx * 0.2;
-  ball.vz = dz * (SHOT_SPEED * 0.72) + craft.vz * 0.2;
+  ball.vx = eject.x * (SHOT_SPEED * 0.72);
+  ball.vz = eject.z * (SHOT_SPEED * 0.72);
   state.lastTouch = thief;
   state.lastShotBy = thief;
   pushEvent(state, { type: "steal", player: thief });
+}
+
+export function stealEjectDirection(
+  facing: Facing,
+  unitRandom = Math.random(),
+): { x: number; z: number } {
+  const forward = facingVector(facing);
+  const right = rightVector(facing);
+  const angle = (unitRandom * 2 - 1) * (Math.PI / 2);
+  const x = forward.x * Math.cos(angle) + right.x * Math.sin(angle);
+  const z = forward.z * Math.cos(angle) + right.z * Math.sin(angle);
+  const mag = Math.hypot(x, z) || 1;
+  return { x: x / mag, z: z / mag };
 }
 
 function dribbleBall(state: GameState, id: PlayerId): void {
@@ -824,5 +847,6 @@ export function serializeState(state: GameState): GameState {
     goals: state.goals.map((goal) => ({ ...goal })),
     scores: [...state.scores],
     events: [...state.events],
+    storm: { ...state.storm },
   };
 }

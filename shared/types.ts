@@ -21,6 +21,9 @@ export interface Craft {
   facing: Facing;
   hasBall: boolean;
   captureCooldown: number;
+  stunTimer: number;
+  stormStruck: boolean;
+  lightningTimer: number;
 }
 
 export interface Ball {
@@ -49,12 +52,27 @@ export type GameEventType =
   | "goal"
   | "faceoff"
   | "overtime"
-  | "win";
+  | "win"
+  | "storm"
+  | "lightning";
 
 export interface GameEvent {
   type: GameEventType;
   player?: PlayerId;
   points?: number;
+}
+
+export interface StormState {
+  willSpawn: boolean;
+  spawned: boolean;
+  active: boolean;
+  spawnAt: number;
+  playTime: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  radius: number;
 }
 
 export interface GameState {
@@ -76,6 +94,7 @@ export interface GameState {
   lastTouch: PlayerId | null;
   lastShotBy: PlayerId | null;
   events: GameEvent[];
+  storm: StormState;
 }
 
 export interface MatchConfig {
